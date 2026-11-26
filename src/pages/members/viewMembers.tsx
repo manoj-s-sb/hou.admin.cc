@@ -290,6 +290,14 @@ const ViewMembers = () => {
                       <Mail className="mr-1.5 h-4 w-4" />
                       <p className="text-sm">{memberDetails.email}</p>
                     </div>
+                    {memberDetails.userProfile?.phone && (
+                      <div className="mt-1 flex items-center text-blue-50">
+                        <Phone className="mr-1.5 h-4 w-4" />
+                        <p className="text-sm">
+                          {`${getCountryDialCode(memberDetails.countryCode) ? `${getCountryDialCode(memberDetails.countryCode)} ` : ''}${memberDetails.userProfile.phone}`.trim()}
+                        </p>
+                      </div>
+                    )}
                     <div className="mt-2 flex items-center gap-4 text-sm text-blue-50">
                       <div className="flex items-center">
                         <Calendar className="mr-1.5 h-4 w-4" />

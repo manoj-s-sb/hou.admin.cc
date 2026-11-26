@@ -24,12 +24,12 @@ const labelCls = 'mb-1 block text-[11px] font-semibold uppercase tracking-wider 
 // regardless of this selection, so the two are only directly comparable when
 // "Last 30 days" is selected here.
 export const PERIODS: { value: ReportPeriod; label: string }[] = [
-  { value: 'all', label: 'Full summary' },
+  { value: 'all', label: 'Full Summary' },
   { value: '30d', label: 'Last 30 days' },
   { value: '90d', label: 'Last 90 days' },
   { value: '6m', label: '6 months' },
-  { value: '1y', label: 'This year' },
-  { value: 'custom', label: 'Custom range' },
+  { value: '1y', label: 'This Year' },
+  { value: 'custom', label: 'Custom Range' },
 ];
 
 const FilterBar: React.FC<FilterBarProps> = ({ applied, centres, onApply, onReset }) => {

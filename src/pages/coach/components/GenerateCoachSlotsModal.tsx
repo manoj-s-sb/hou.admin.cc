@@ -100,7 +100,7 @@ const GenerateCoachSlotsModal: React.FC<GenerateCoachSlotsModalProps> = ({
                 className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-gray-400"
                 htmlFor="generate-start-date"
               >
-                Start date
+                Start Date
               </label>
               <input
                 className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-[12px] font-medium text-[#21295A] outline-none focus:border-[#21295A] disabled:cursor-not-allowed disabled:bg-gray-50 disabled:opacity-60"
@@ -116,7 +116,7 @@ const GenerateCoachSlotsModal: React.FC<GenerateCoachSlotsModalProps> = ({
                 className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-gray-400"
                 htmlFor="generate-end-date"
               >
-                End date
+                End Date
               </label>
               <input
                 className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-[12px] font-medium text-[#21295A] outline-none focus:border-[#21295A] disabled:cursor-not-allowed disabled:bg-gray-50 disabled:opacity-60"

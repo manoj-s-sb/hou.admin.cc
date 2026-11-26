@@ -27,7 +27,6 @@ const statusMetaFor = (status: string): { label: string; color: string; bg: stri
 
 const LANE_META = [
   { key: 'batting', label: 'Batting Lanes', icon: '🏏', color: '#21295A' },
-  { key: 'bowling', label: 'Bowling Lanes', icon: '🎳', color: '#008482' },
   // Real lane documents store this as "hybrid" (see slots module's laneType), not
   // "multipurpose" — the New Centre wizard used a different value than the rest of
   // the app actually writes/expects, so real hybrid lanes were undercounted here.

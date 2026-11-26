@@ -350,10 +350,9 @@ export function bundleToWizardState(bundle: CentreBundle): WizardState {
       num((membershipSalesFlow?.foundationMembership as Record<string, unknown>)?.pool) ||
       '',
     battingLanes: laneCount('batting'),
-    bowlingLanes: laneCount('bowling'),
     // Real lane documents use "hybrid" — see buildCreatePayload.ts.
     multipurposeLanes: laneCount('hybrid'),
-    facilities: facility.amenities?.length ? facility.amenities : ['Batting Lanes', 'Bowling Lanes'],
+    facilities: facility.amenities?.length ? facility.amenities : ['Batting Lanes', 'Hybrid Lanes'],
     slotDurationMinutes: num(slotCfg.slotDurationMinutes) || 45,
     advanceBookingWindowDays: num(slotCfg.advanceBookingWindowDays) || 7,
     additionalFacilities: productsToAdditional(bundle.products),

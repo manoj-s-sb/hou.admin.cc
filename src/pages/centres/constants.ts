@@ -252,7 +252,6 @@ export const isValidPhoneLength = (localNumber: string, countryCode: string): bo
 // duplicated the same concept under two different names/places in the wizard.
 export const FACILITY_OPTIONS = [
   'Batting Lanes',
-  'Bowling Lanes',
   'Hybrid Lanes',
   'Simulator Bay',
   'Coaching Area',

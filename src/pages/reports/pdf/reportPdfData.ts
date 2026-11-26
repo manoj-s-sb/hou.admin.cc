@@ -68,12 +68,12 @@ const PLAN_PALETTE = ['#1baf7a', '#6b7280', '#eda100', '#e34948', '#6366f1'];
 const REGION_PALETTE = ['#0C447C', '#1baf7a', '#eda100', '#e34948', '#6366f1', '#8b5cf6', '#06b6d4'];
 
 const PERIOD_LABEL: Record<string, string> = {
-  all: 'Full summary',
+  all: 'Full Summary',
   '30d': 'Last 30 days',
   '90d': 'Last 90 days',
   '6m': 'Last 6 months',
-  '1y': 'This year',
-  custom: 'Custom range',
+  '1y': 'This Year',
+  custom: 'Custom Range',
 };
 
 // The export always renders the Membership-shaped layout (KPIs, plan mix, centre

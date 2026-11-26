@@ -69,9 +69,8 @@ const initialState = (): WizardState => ({
   overallCapacity: '',
   foundationPool: '',
   battingLanes: 4,
-  bowlingLanes: 1,
   multipurposeLanes: 1,
-  facilities: ['Batting Lanes', 'Bowling Lanes'],
+  facilities: ['Batting Lanes', 'Hybrid Lanes'],
   slotDurationMinutes: 45,
   advanceBookingWindowDays: 7,
   additionalFacilities: [],
@@ -546,13 +545,12 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
   const overAllocated = capacity > 0 && allocatedTotal > capacity;
   const foundationOverflow = foundation > capacity && capacity > 0;
   // A lane type ticked under "Facilities Available" with a 0 count for that
-  // type — real data, not hypothetical (Houston: "Bowling Lanes" ticked, 0
-  // bowling lanes). Shown as a warning the moment it happens; only actually
+  // type — real data, not hypothetical (e.g. "Hybrid Lanes" ticked, 0
+  // hybrid lanes). Shown as a warning the moment it happens; only actually
   // blocks saving as Active (see `save`) — ticking a planned amenity before
   // its count is finalised is fine while still setting up.
   const laneFacilityMismatches = [
     { label: 'Batting Lanes', count: toNum(s.battingLanes) },
-    { label: 'Bowling Lanes', count: toNum(s.bowlingLanes) },
     { label: 'Hybrid Lanes', count: toNum(s.multipurposeLanes) },
   ].filter(({ label, count }) => s.facilities.includes(label) && count < 1);
   // A plan priced at $0 fortnightly with a real annual price (e.g. $9,999) is
@@ -613,7 +611,7 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
           hoursValid
         );
       case 2:
-        return capacity > 0 && !foundationOverflow && toNum(s.battingLanes) >= 0 && toNum(s.bowlingLanes) >= 0;
+        return capacity > 0 && !foundationOverflow && toNum(s.battingLanes) >= 0;
       case 3:
         return true; // optional
       case 4:
@@ -697,7 +695,7 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
     const tags = new Set<string>();
     catalogue.forEach(p => p.demographics.forEach(d => tags.add(d)));
     return [
-      { key: 'all', label: 'All plans' },
+      { key: 'all', label: 'All Plans' },
       ...Array.from(tags)
         .sort()
         .map(key => ({ key, label: labelForTag(key) })),
@@ -713,8 +711,8 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
       return;
     }
     // A lane type ticked in "Facilities Available" with a 0 count for that type
-    // is a real, live inconsistency today (Houston: "Bowling Lanes" ticked, 0
-    // bowling lanes) — allowed while still setting up (Draft/Staging), since an
+    // is a real, live inconsistency today (e.g. "Hybrid Lanes" ticked, 0
+    // hybrid lanes) — allowed while still setting up (Draft/Staging), since an
     // admin may tick a planned amenity before finalising its count, but blocked
     // the moment the centre is saved as Active: a member-facing centre can't
     // advertise a lane type it has none of.
@@ -1443,7 +1441,7 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
               <div className="cmx-eyebrow" style={{ marginBottom: 14 }}>
                 Lanes
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14, marginBottom: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 14 }}>
                 <div className="flex flex-col gap-1">
                   <span className="cmx-field-label">
                     Batting Lanes <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
@@ -1453,17 +1451,6 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                     min={0}
                     value={typeof s.battingLanes === 'number' ? s.battingLanes : 0}
                     onValueChange={v => set({ battingLanes: v })}
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span className="cmx-field-label">
-                    Bowling Lanes <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
-                  </span>
-                  <NumberInput
-                    className="cmx-field"
-                    min={0}
-                    value={typeof s.bowlingLanes === 'number' ? s.bowlingLanes : 0}
-                    onValueChange={v => set({ bowlingLanes: v })}
                   />
                 </div>
                 <div className="flex flex-col gap-1">
@@ -1988,7 +1975,7 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
               <div style={{ marginBottom: 14 }}>
                 <KeyDateField
                   errorMessage={showErrors && goLiveInPast ? "Can't be in the past." : undefined}
-                  label="Centre go-live date"
+                  label="Centre Go-Live Date"
                   timezone={s.timezone}
                   value={s.keyDates.goLiveAt}
                   onChange={v => set({ keyDates: { ...s.keyDates, goLiveAt: v } })}
@@ -2064,10 +2051,7 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                   rows={[
                     ['Overall Capacity', String(capacity || '—')],
                     ['Foundation Pool', String(foundation || '—')],
-                    [
-                      'Lanes',
-                      `${toNum(s.battingLanes)} batting · ${toNum(s.bowlingLanes)} bowling · ${toNum(s.multipurposeLanes)} hybrid`,
-                    ],
+                    ['Lanes', `${toNum(s.battingLanes)} batting · ${toNum(s.multipurposeLanes)} hybrid`],
                     ['Slot Duration', `${s.slotDurationMinutes} min`],
                     ['Booking Window', `${s.advanceBookingWindowDays} days`],
                     ['Facilities', s.facilities.join(', ') || '—'],

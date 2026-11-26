@@ -210,7 +210,7 @@ export interface LanePitchBox {
 export interface ApiLane {
   type: 'lane';
   laneNo: number;
-  laneType: 'batting' | 'bowling' | 'hybrid';
+  laneType: 'batting' | 'hybrid';
   status: string;
   code: string;
   lanePitchMapping: Record<string, LanePitchBox>; // "60".."160"
@@ -632,7 +632,6 @@ export interface Centre {
   overallCapacity: number;
   foundationPool: number;
   battingLanes: number;
-  bowlingLanes: number;
   multipurposeLanes: number;
   slotDurationMinutes: number;
   advanceBookingWindowDays: number;
@@ -808,7 +807,6 @@ export interface WizardState {
   overallCapacity: number | '';
   foundationPool: number | '';
   battingLanes: number | '';
-  bowlingLanes: number | '';
   multipurposeLanes: number | '';
   facilities: string[];
   slotDurationMinutes: number;

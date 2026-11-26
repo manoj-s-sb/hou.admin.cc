@@ -111,7 +111,7 @@ export function downloadCentrePdf(s: WizardState, catalogue: PlanMeta[]): boolea
   <table class="grid">
     ${row('Overall Capacity', capacity || '—')}
     ${row('Foundation Pool', foundation || '—')}
-    ${row('Lanes', `${toNum(s.battingLanes)} batting · ${toNum(s.bowlingLanes)} bowling · ${toNum(s.multipurposeLanes)} multi`)}
+    ${row('Lanes', `${toNum(s.battingLanes)} batting · ${toNum(s.multipurposeLanes)} hybrid`)}
     ${row('Slot Duration', `${s.slotDurationMinutes} min`)}
     ${row('Booking Window', `${s.advanceBookingWindowDays} days`)}
     ${row('Facilities', s.facilities.join(', '))}

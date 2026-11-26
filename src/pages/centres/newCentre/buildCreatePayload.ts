@@ -99,7 +99,6 @@ const buildLanes = (state: WizardState): ApiLane[] => {
     }
   };
   push('batting', num(state.battingLanes));
-  push('bowling', num(state.bowlingLanes));
   // "hybrid", not "multipurpose" — matches what real lane documents (and the
   // slots module's laneType) actually use; see facilities/index.tsx's LANE_META.
   push('hybrid', num(state.multipurposeLanes));

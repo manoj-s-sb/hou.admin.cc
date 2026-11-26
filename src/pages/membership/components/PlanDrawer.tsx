@@ -40,7 +40,7 @@ const ACCESS_LABELS: Record<AccessType, string> = {
   '24/7': '24/7',
   offpeak: '9am–3pm Mon–Fri & 11pm–6am Mon–Sun',
   nightowl: '11pm–6am only',
-  custom: 'Custom hours',
+  custom: 'Custom Hours',
 };
 
 /**
@@ -393,7 +393,7 @@ const PlanDrawer: React.FC<Props> = ({ mode, plan, onClose, onSaved }) => {
                 <option value="24/7">Full 24/7 access</option>
                 <option value="offpeak">Off-Peak only — 9am–3pm Mon–Fri &amp; 11pm–6am Mon–Sun</option>
                 <option value="nightowl">Night Owl only — 11pm–6am (all days)</option>
-                <option value="custom">Custom hours</option>
+                <option value="custom">Custom Hours</option>
               </select>
             </div>
             <div className="flex flex-col gap-1">

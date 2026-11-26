@@ -158,7 +158,7 @@ const MembershipPlans: React.FC = () => {
   // code change needed.
   const existingCentres = useSelector((state: RootState) => state.centres.facilities);
   const planRegionFilters = useMemo(
-    () => [{ code: 'all', label: 'All centres' }, ...dynamicPlanCountryChips(existingCentres).slice(1)],
+    () => [{ code: 'all', label: 'All Centres' }, ...dynamicPlanCountryChips(existingCentres).slice(1)],
     [existingCentres]
   );
 
@@ -415,13 +415,13 @@ const FortnightlyTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Slots per fortnightly cycle</FeatureLabel>
+            <FeatureLabel>Slots per Fortnightly Cycle</FeatureLabel>
             {plans.map(p => (
               <SlotsCell key={p.id} plan={p} />
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Carryover per cycle</FeatureLabel>
+            <FeatureLabel>Carryover per Cycle</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 {p.carryover > 0 ? `Up to ${p.carryover} unused → next cycle` : <Pill tone="gray">No</Pill>}
@@ -429,7 +429,7 @@ const FortnightlyTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Max accumulated (carry cap)</FeatureLabel>
+            <FeatureLabel>Max Accumulated (Carry Cap)</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 {p.carryCap > 0 ? <strong>{p.carryCap} slots max</strong> : <Pill tone="gray">N/A</Pill>}
@@ -437,7 +437,7 @@ const FortnightlyTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Extra session purchase</FeatureLabel>
+            <FeatureLabel>Extra Session Purchase</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 {p.extraSessionEnabled ? (
@@ -536,7 +536,7 @@ const AnnualTab: React.FC<{
         <PlanHead plans={plans} />
         <tbody>
           <tr>
-            <FeatureLabel>Annual Price (billed once)</FeatureLabel>
+            <FeatureLabel>Annual Price (Billed Once)</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 {/* MP-8: a plan with no annual option shows "Not offered", never
@@ -546,7 +546,7 @@ const AnnualTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Equiv. per fortnight</FeatureLabel>
+            <FeatureLabel>Equiv. per Fortnight</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)} style={{ color: 'var(--sub)', fontSize: 12 }}>
                 {p.offersAnnual ? `~${money(p.annualPrice / 26, currency, rateOf(p.currency))}` : '—'}
@@ -554,7 +554,7 @@ const AnnualTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Savings vs fortnightly</FeatureLabel>
+            <FeatureLabel>Savings vs Fortnightly</FeatureLabel>
             {plans.map(p => {
               const yearly = p.fortnightlyPrice * 26;
               const pct = p.offersAnnual && yearly > 0 ? Math.round((1 - p.annualPrice / yearly) * 100) : 0;
@@ -594,13 +594,13 @@ const AnnualTab: React.FC<{
         <PlanHead plans={plans} />
         <tbody>
           <tr>
-            <FeatureLabel>Slots per fortnightly cycle</FeatureLabel>
+            <FeatureLabel>Slots per Fortnightly Cycle</FeatureLabel>
             {plans.map(p => (
               <SlotsCell key={p.id} plan={p} />
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Daily booking limit</FeatureLabel>
+            <FeatureLabel>Daily Booking Limit</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 {p.dailyBookingLimit} per day
@@ -608,7 +608,7 @@ const AnnualTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Carryover per cycle</FeatureLabel>
+            <FeatureLabel>Carryover per Cycle</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 {p.carryover > 0 ? `Up to ${p.carryover} unused → next cycle` : <Pill tone="gray">No</Pill>}
@@ -616,7 +616,7 @@ const AnnualTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Max active future bookings</FeatureLabel>
+            <FeatureLabel>Max Active Future Bookings</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 {p.maxFutureBookings}
@@ -624,7 +624,7 @@ const AnnualTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Advance booking window</FeatureLabel>
+            <FeatureLabel>Advance Booking Window</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 {p.advanceWindowDays} days
@@ -632,7 +632,7 @@ const AnnualTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Extra session purchase</FeatureLabel>
+            <FeatureLabel>Extra Session Purchase</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 <span
@@ -648,7 +648,7 @@ const AnnualTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Peak hours access</FeatureLabel>
+            <FeatureLabel>Peak Hours Access</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 {p.peakAccess ? <Pill tone="green">Yes</Pill> : <Pill tone="red">No</Pill>}
@@ -899,7 +899,7 @@ const GuestChargesTab: React.FC<{ plans: MembershipPlan[]; currency: CurrencyOpt
           <tr>
             <th className={th}>Feature</th>
             <th className={th}>Network Default</th>
-            <th className={th}>Configurable Per Centre?</th>
+            <th className={th}>Configurable Per Centre</th>
             <th className={th}>Notes</th>
           </tr>
         </thead>

@@ -455,7 +455,7 @@ const NewSeriesModal = ({
                   <option value="weekly_on_date">Weekly — On a specific date</option>
                   <option value="monthly_after_count">Monthly — After a number of occurrences</option>
                   <option value="monthly_on_date">Monthly — On a specific date</option>
-                  <option value="specific_dates">Specific dates</option>
+                  <option value="specific_dates">Specific Dates</option>
                 </select>
               </div>
 
@@ -516,7 +516,7 @@ const NewSeriesModal = ({
                   {recurrenceType === 'monthly' && endType !== 'on_date' && (
                     <div>
                       <label className={labelCls} htmlFor="ns-monthly-through">
-                        End date
+                        End Date
                         <Required />
                       </label>
                       <input
@@ -557,7 +557,7 @@ const NewSeriesModal = ({
                 {(recurrenceType === 'weekly' || recurrenceType === 'monthly') && endType === 'on_date' && (
                   <div>
                     <label className={labelCls} htmlFor="ns-end-date">
-                      End date
+                      End Date
                       <Required />
                     </label>
                     <input
@@ -581,7 +581,7 @@ const NewSeriesModal = ({
                 {recurrenceType === 'specific_dates' && (
                   <div>
                     <label className={labelCls} htmlFor="ns-end-date">
-                      End date
+                      End Date
                       <Required />
                     </label>
                     <input
@@ -675,7 +675,7 @@ const NewSeriesModal = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls} htmlFor="ns-start-time">
-                    Start time
+                    Start Time
                     <Required />
                   </label>
                   <select
@@ -693,7 +693,7 @@ const NewSeriesModal = ({
                 </div>
                 <div>
                   <label className={labelCls} htmlFor="ns-end-time">
-                    End time
+                    End Time
                     <Required />
                   </label>
                   <select
