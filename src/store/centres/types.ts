@@ -798,6 +798,9 @@ export interface WizardState {
   state: string;
   postcode: string;
   country: string;
+  /** Currency this centre's prices are saved in (e.g. 'INR'). Only set when
+   * editing a saved centre — for a new centre it is derived from `country`. */
+  currency?: string;
   timezone: string;
   phone: string;
   email: string;

@@ -70,8 +70,8 @@ const FIELD_LABEL = 'text-[11px] font-semibold uppercase tracking-[0.04em] text-
 const FIELD_ERROR = 'text-[11px] text-red-600';
 const HELPER_TEXT = 'text-[11px] text-sub';
 
-const money = (n: number): string =>
-  `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (n: number, symbol = '$'): string =>
+  `${symbol}${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 let seq = 0;
 const uid = (type: string) => {
@@ -148,6 +148,8 @@ interface Props {
    * Empty until the admin has visited that step, same as Form B's own
    * "no membership plans assigned yet" fallback. */
   plans: WizardPlanRow[];
+  /** Symbol of the centre's currency (e.g. '₹') for the price labels. Defaults to '$'. */
+  currencySymbol?: string;
 }
 
 const SectionLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -379,7 +381,13 @@ const WizardImageUpload: React.FC<{
   );
 };
 
-const AdditionalFacilitiesStep: React.FC<Props> = ({ facilities, onChange, facilityCode, plans }) => {
+const AdditionalFacilitiesStep: React.FC<Props> = ({
+  facilities,
+  onChange,
+  facilityCode,
+  plans,
+  currencySymbol = '$',
+}) => {
   const patch = (id: string, p: Partial<AdditionalFacility>) =>
     onChange(facilities.map(f => (f.id === id ? { ...f, ...p } : f)));
 
@@ -455,7 +463,7 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({ facilities, onChange, facil
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
             <label className="flex flex-col gap-1">
               <span className={FIELD_LABEL}>
-                Fortnightly {addonLabel.toLowerCase()} price ($){' '}
+                Fortnightly {addonLabel.toLowerCase()} price ({currencySymbol}){' '}
                 <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
               </span>
               <NumberInput
@@ -467,16 +475,18 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({ facilities, onChange, facil
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className={FIELD_LABEL}>Annual price ($)</span>
+              <span className={FIELD_LABEL}>Annual price ({currencySymbol})</span>
               <NumberInput
                 className={FF_INPUT}
                 min={0}
-                placeholder={money(annualGymPrice)}
+                placeholder={money(annualGymPrice, currencySymbol)}
                 step={0.01}
                 value={f.annualPrice ?? null}
                 onValueChange={v => patch(f.id, { annualPrice: v })}
               />
-              <span className={HELPER_TEXT}>Leave blank to use the calculated price ({money(annualGymPrice)}).</span>
+              <span className={HELPER_TEXT}>
+                Leave blank to use the calculated price ({money(annualGymPrice, currencySymbol)}).
+              </span>
             </label>
             <label className="flex flex-col gap-1">
               <span className={FIELD_LABEL}>Annual discount (%)</span>
@@ -534,7 +544,7 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({ facilities, onChange, facil
           <SectionLabel>Guest Access</SectionLabel>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
             <label className="flex flex-col gap-1">
-              <span className={FIELD_LABEL}>Extra guest price ($)</span>
+              <span className={FIELD_LABEL}>Extra guest price ({currencySymbol})</span>
               <NumberInput
                 className={FF_INPUT}
                 min={0}
@@ -740,7 +750,7 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({ facilities, onChange, facil
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-sub">
-                Charge per hour ($)
+                Charge per hour ({currencySymbol})
               </span>
               <NumberInput
                 className={FF_INPUT}
@@ -844,7 +854,9 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({ facilities, onChange, facil
         <SectionLabel>Pricing</SectionLabel>
         <div style={{ marginBottom: 12 }}>
           <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-sub">Price per hour ($)</span>
+            <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-sub">
+              Price per hour ({currencySymbol})
+            </span>
             <NumberInput
               className={FF_INPUT}
               min={0}
@@ -885,7 +897,7 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({ facilities, onChange, facil
         <SectionLabel>Guest Access</SectionLabel>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
           <label className="flex flex-col gap-1">
-            <span className={FIELD_LABEL}>Extra guest price ($)</span>
+            <span className={FIELD_LABEL}>Extra guest price ({currencySymbol})</span>
             <NumberInput
               className={FF_INPUT}
               min={0}

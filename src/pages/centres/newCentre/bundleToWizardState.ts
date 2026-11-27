@@ -282,6 +282,12 @@ export function bundleToWizardState(bundle: CentreBundle): WizardState {
   // through any fixed catalogue, so a plan created after this centre was set up
   // (or one whose code was never in the old static PLAN_CATALOGUE) still shows
   // up correctly when editing. Record which ones had no saved allocation.
+  // The currency this centre's prices are actually saved in — read back from its
+  // own plans so editing never relabels (or reinterprets) existing amounts.
+  const savedCurrency =
+    memberships
+      .map(m => String((m.pricing?.regular as { currency?: unknown } | undefined)?.currency ?? '').toUpperCase())
+      .find(Boolean) || undefined;
   const unknownAlloc: string[] = [];
   let knownAllocSum = 0;
   const plans: WizardPlanRow[] = memberships.map(m => {
@@ -357,6 +363,7 @@ export function bundleToWizardState(bundle: CentreBundle): WizardState {
     advanceBookingWindowDays: num(slotCfg.advanceBookingWindowDays) || 7,
     additionalFacilities: productsToAdditional(bundle.products),
     plans,
+    currency: savedCurrency,
     firstGuestFee: hasVal(reg.firstGuestFee) ? num(reg.firstGuestFee) : null,
     additionalGuestDiscountPct: hasVal(reg.additionalGuestDiscountPct) ? num(reg.additionalGuestDiscountPct) : null,
     extraSessionCost: hasVal(reg.extraSessionCost) ? num(reg.extraSessionCost) : null,

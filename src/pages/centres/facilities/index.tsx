@@ -5,7 +5,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { getCentreDetails } from '../../../store/centres/api';
 import { AppDispatch, RootState } from '../../../store/store';
 import { has } from '../../../utils/format';
-import { DEFAULT_AMENITIES } from '../constants';
+import { centreCurrencyOf, DEFAULT_AMENITIES } from '../constants';
 
 import AmenitiesEditModal from './AmenitiesEditModal';
 import FacilityProductModal from './FacilityProductModal';
@@ -78,15 +78,18 @@ const val = (ok: boolean, text: string): string => (ok ? text : '—');
  * field list since "Price per hour" has no meaning for it; every OTHER
  * product (Podcast, Meeting Room, Yoga Room, Gaming, Custom, …) shares the
  * one pay-per-slot list below. */
-const detailRows = (p: ApiProduct): [string, string][] => {
+const detailRows = (p: ApiProduct, centreCurrency: string): [string, string][] => {
   const hours = formatHoursRange(p.openTime, p.closeTime);
 
   if (p.bookingModel === 'membership_addon') {
-    const gymPricing = p.pricing as { individual?: { fortnightly?: number } } | undefined;
+    const gymPricing = p.pricing as { individual?: { fortnightly?: number; currency?: string } } | undefined;
     const fortnightly = gymPricing?.individual?.fortnightly;
     const guestPrice = p.guestPolicy?.additionalGuestPrice;
     return [
-      ['Fortnightly price', val(has(fortnightly), money(fortnightly))],
+      [
+        'Fortnightly price',
+        val(has(fortnightly), money(fortnightly, gymPricing?.individual?.currency || centreCurrency)),
+      ],
       ['Max members / slot', val(has(p.sessionRules?.slotCapacity), `${p.sessionRules?.slotCapacity}`)],
       ['Session duration', val(has(p.sessionRules?.durationMinutes), `${p.sessionRules?.durationMinutes} min`)],
       [
@@ -96,7 +99,7 @@ const detailRows = (p: ApiProduct): [string, string][] => {
       ['Minimum age', val(has(p.ageRules?.minAge), `${p.ageRules?.minAge}`)],
       ['Annual discount', val(has(p.annualDiscountPct) && Number(p.annualDiscountPct) > 0, `${p.annualDiscountPct}%`)],
       ['Total capacity', val(has(p.totalCapacity), `${p.totalCapacity} members`)],
-      ['Guest price', val(has(guestPrice) && Number(guestPrice) > 0, money(guestPrice))],
+      ['Guest price', val(has(guestPrice) && Number(guestPrice) > 0, money(guestPrice, centreCurrency))],
       [
         'Free guest visits',
         val(has(p.guestPolicy?.freeGuestsPerBillingCycle), `${p.guestPolicy?.freeGuestsPerBillingCycle} / month`),
@@ -108,13 +111,16 @@ const detailRows = (p: ApiProduct): [string, string][] => {
   const pricing = p.pricing as { perHour?: number; currency?: string } | undefined;
   const extraGuestPrice = p.guestPolicy?.additionalGuestPrice;
   return [
-    ['Price per hour', val(has(pricing?.perHour), money(pricing?.perHour, pricing?.currency))],
+    ['Price per hour', val(has(pricing?.perHour), money(pricing?.perHour, pricing?.currency || centreCurrency))],
     ['Seating capacity', val(has(p.totalCapacity), `Up to ${p.totalCapacity} per room`)],
     ['Capacity per slot', val(has(p.sessionRules?.slotCapacity), `${p.sessionRules?.slotCapacity}`)],
     ['Max bookings / day', val(has(p.sessionRules?.maxBookingsPerDay), `${p.sessionRules?.maxBookingsPerDay}`)],
     ['Advance booking', val(has(p.sessionRules?.advanceBookingDays), `${p.sessionRules?.advanceBookingDays} days`)],
     ['Max guests / slot', val(has(p.guestPolicy?.maxGuestsPerSlot), `${p.guestPolicy?.maxGuestsPerSlot}`)],
-    ['Extra guest price', val(has(extraGuestPrice) && Number(extraGuestPrice) > 0, money(extraGuestPrice))],
+    [
+      'Extra guest price',
+      val(has(extraGuestPrice) && Number(extraGuestPrice) > 0, money(extraGuestPrice, centreCurrency)),
+    ],
     ['Free guest visits', val(has(p.freeGuestVisits), `${p.freeGuestVisits} / month`)],
     ['Operating hours', hours ?? '—'],
   ];
@@ -140,6 +146,7 @@ const Facilities: React.FC = () => {
   const lanes = bundle?.lanes ?? [];
   const laneCount = (type: string): number => lanes.filter(l => l.laneType === type).length;
   const centreCode = bundle?.facility?.code ?? '';
+  const currency = centreCurrencyOf(bundle);
 
   // Amenities come from the centre's saved "Facilities Available" selection; the
   // default list is only a fallback for centres created before it was persisted.
@@ -277,7 +284,7 @@ const Facilities: React.FC = () => {
           {products.map(p => {
             const meta = featureMetaFor(p.code ?? '');
             const status = statusMetaFor(p.status);
-            const rows = detailRows(p);
+            const rows = detailRows(p, currency);
             return (
               <div
                 key={p.id ?? p.code}
@@ -382,6 +389,7 @@ const Facilities: React.FC = () => {
       {productModal && centreCode && (
         <FacilityProductModal
           centreCode={centreCode}
+          currency={currency}
           existingCodes={products.map(p => (p.code ?? '').toLowerCase())}
           plans={bundle?.memberships ?? []}
           product={productModal.product}

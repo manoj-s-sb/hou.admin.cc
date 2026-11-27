@@ -8,7 +8,7 @@
  * constants below so refinement — once a real CENTRE_CREATE_SAMPLE.json is
  * supplied — is localized to this file.
  */
-import { COUNTRY_ISO3_CODES, type PlanMeta } from '../constants';
+import { COUNTRY_ISO3_CODES, currencyForCountry, type PlanMeta } from '../constants';
 
 import type {
   AdditionalFacilityType,
@@ -38,6 +38,11 @@ const stripTz = (tz: string): string => tz.replace(/\s*\(.*\)\s*$/, '').trim();
  * alpha-3 so `facility.countryCode` (lowercase) / `address.country` (uppercase)
  * match the DB's actual shape. Unknown codes fall through to ''. */
 const toIso3 = (code: string): string => COUNTRY_ISO3_CODES[code.toUpperCase()] ?? '';
+
+/** Lowercase currency code every price on this centre is saved in — the saved
+ * centre's own currency when editing, otherwise the one for its country. */
+export const centreCurrency = (state: WizardState): string =>
+  (state.currency || currencyForCountry(state.country)).toLowerCase();
 
 const DAY_KEYS: (keyof OperatingHoursMap)[] = [
   'monday',
@@ -148,7 +153,7 @@ const buildMemberships = (state: WizardState, catalogue: PlanMeta[]): ApiMembers
           regular: {
             fortnightly: p.fortnightlyPrice,
             ...(p.offersAnnual ? { annual: p.annualPrice } : {}),
-            currency: 'usd',
+            currency: centreCurrency(state),
             // Not computed — the real annual/fortnightly relationship isn't a
             // fixed multiplier, so a guessed % would likely be wrong.
             savings: {},
@@ -159,7 +164,7 @@ const buildMemberships = (state: WizardState, catalogue: PlanMeta[]): ApiMembers
         registrationFee: {
           enabled: p.joiningFee > 0,
           amount: p.joiningFee,
-          currency: 'usd',
+          currency: centreCurrency(state),
           appliesOn: 'initial-purchase',
           // Never fabricated — a wrong Stripe id would misroute a real charge.
           stripeProductId: '',
@@ -347,7 +352,7 @@ const buildProducts = (state: WizardState): ApiProductInput[] => {
           annualDiscountPct: f.annualDiscountPct,
           openTime: f.openTime,
           closeTime: f.closeTime,
-          pricing: { perHour: f.chargePerHour ?? 0, currency: 'usd' },
+          pricing: { perHour: f.chargePerHour ?? 0, currency: centreCurrency(state) },
           sessionRules: {
             minHours: toHours(f.minSession) ?? 1,
             maxHours: toHours(f.maxSession) ?? 2,
@@ -373,7 +378,7 @@ const buildProducts = (state: WizardState): ApiProductInput[] => {
         images: imageBlobNames,
         // Mirrors the centre's own status — same reasoning as buildLanes above.
         status: state.status,
-        pricing: { perHour: f.fortnightlyPrice, currency: 'usd' },
+        pricing: { perHour: f.fortnightlyPrice, currency: centreCurrency(state) },
         sessionRules: {
           minHours: 1,
           maxHours: f.maxBookableHours ?? 2,

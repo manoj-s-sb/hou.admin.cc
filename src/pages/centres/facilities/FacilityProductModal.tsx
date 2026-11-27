@@ -6,6 +6,7 @@ import { useDispatch } from 'react-redux';
 import NumberInput from '../../../components/NumberInput';
 import { updateCentreFacilities, uploadProductImage } from '../../../store/centres/api';
 import { AppDispatch } from '../../../store/store';
+import { currencySymbolFor } from '../constants';
 
 import { featureMetaFor } from './productMeta';
 
@@ -53,8 +54,8 @@ const slugify = (name: string): string =>
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
 
-const money = (n: number): string =>
-  `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (n: number, symbol = '$'): string =>
+  `${symbol}${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // Same field style as the New Centre wizard's Additional Facilities step
 // (AdditionalFacilitiesStep.tsx's FF_INPUT) — this modal is the same facility
@@ -299,12 +300,23 @@ interface Props {
   /** This centre's assigned membership plans — drives the per-plan "minimum
    * gap between sessions" rows (Gym only). */
   plans: ApiMembership[];
+  /** Currency code this centre's prices are in (e.g. 'INR'). Defaults to USD. */
+  currency?: string;
   onClose: () => void;
   /** Called after a successful save so the page refetches the live bundle. */
   onSaved: () => void;
 }
 
-const FacilityProductModal: React.FC<Props> = ({ centreCode, product, existingCodes, plans, onClose, onSaved }) => {
+const FacilityProductModal: React.FC<Props> = ({
+  centreCode,
+  product,
+  existingCodes,
+  plans,
+  currency = 'USD',
+  onClose,
+  onSaved,
+}) => {
+  const symbol = currencySymbolFor(currency);
   const dispatch = useDispatch<AppDispatch>();
   const isEdit = !!product;
 
@@ -663,7 +675,7 @@ const FacilityProductModal: React.FC<Props> = ({ centreCode, product, existingCo
                 type: 'product',
                 code: newCode,
                 ...sharedFields,
-                pricing: { perHour: pricePerHour ?? 0, currency: 'usd' },
+                pricing: { perHour: pricePerHour ?? 0, currency: currency.toLowerCase() },
                 sessionRules: {
                   minHours: 1,
                   maxHours: maxBookableHours ?? 1,
@@ -847,7 +859,7 @@ const FacilityProductModal: React.FC<Props> = ({ centreCode, product, existingCo
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
             {!isGym && (
               <label className="flex flex-col gap-1">
-                <span className={FIELD_LABEL}>Price per hour ($)</span>
+                <span className={FIELD_LABEL}>Price per hour ({symbol})</span>
                 <NumberInput
                   className={FF_INPUT}
                   min={0}
@@ -861,7 +873,7 @@ const FacilityProductModal: React.FC<Props> = ({ centreCode, product, existingCo
             {isGym && (
               <label className="flex flex-col gap-1">
                 <span className={FIELD_LABEL}>
-                  Fortnightly gym add-on price ($){' '}
+                  Fortnightly gym add-on price ({symbol}){' '}
                   <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
                 </span>
                 <NumberInput
@@ -876,16 +888,18 @@ const FacilityProductModal: React.FC<Props> = ({ centreCode, product, existingCo
             )}
             {isGym && (
               <label className="flex flex-col gap-1">
-                <span className={FIELD_LABEL}>Annual price ($)</span>
+                <span className={FIELD_LABEL}>Annual price ({symbol})</span>
                 <NumberInput
                   className={FF_INPUT}
                   min={0}
-                  placeholder={money(annualGymPrice)}
+                  placeholder={money(annualGymPrice, symbol)}
                   step={0.01}
                   value={annualPrice}
                   onValueChange={setAnnualPrice}
                 />
-                <span className={HELPER_TEXT}>Leave blank to use the calculated price ({money(annualGymPrice)}).</span>
+                <span className={HELPER_TEXT}>
+                  Leave blank to use the calculated price ({money(annualGymPrice, symbol)}).
+                </span>
               </label>
             )}
             {isGym && (
@@ -1016,7 +1030,7 @@ const FacilityProductModal: React.FC<Props> = ({ centreCode, product, existingCo
           <SectionLabel>Guest Access</SectionLabel>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
             <label className="flex flex-col gap-1">
-              <span className={FIELD_LABEL}>Extra guest price ($)</span>
+              <span className={FIELD_LABEL}>Extra guest price ({symbol})</span>
               <NumberInput
                 className={FF_INPUT}
                 min={0}

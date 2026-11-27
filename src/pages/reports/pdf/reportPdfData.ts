@@ -69,10 +69,16 @@ const REGION_PALETTE = ['#0C447C', '#1baf7a', '#eda100', '#e34948', '#6366f1', '
 
 const PERIOD_LABEL: Record<string, string> = {
   all: 'Full Summary',
+  today: 'Today',
+  yesterday: 'Yesterday',
+  '7d': 'Last 7 days',
   '30d': 'Last 30 days',
   '90d': 'Last 90 days',
   '6m': 'Last 6 months',
-  '1y': 'This Year',
+  '1y': 'Last 12 months',
+  this_month: 'This Month',
+  last_month: 'Last Month',
+  ytd: 'This Year',
   custom: 'Custom Range',
 };
 
