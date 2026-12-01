@@ -9,13 +9,14 @@ import { getReport } from '../../store/reports/api';
 import { AppDispatch, RootState } from '../../store/store';
 
 import FilterBar, { PERIODS, type CentreOption } from './components/FilterBar';
+import ExportSectionsModal from './pdf/ExportSectionsModal';
 import CapacityTab from './tabs/CapacityTab';
 import MembershipTab from './tabs/MembershipTab';
 import OverviewTab from './tabs/OverviewTab';
 import SessionsTab from './tabs/SessionsTab';
 import UtilisationTab from './tabs/UtilisationTab';
 
-import type { PdfReportData } from './pdf/reportPdfData';
+import type { PdfBundle, SectionKey } from './pdf/reportPdfData';
 import type { FacilitySummary } from '../../store/centres/types';
 import type {
   CapacityData,
@@ -47,20 +48,23 @@ const Reports: React.FC = () => {
   const [applied, setApplied] = useState<ReportsRequest>(DEFAULT_REQ);
   const [facilities, setFacilities] = useState<FacilitySummary[]>([]);
   const [exporting, setExporting] = useState(false);
-  const [previewData, setPreviewData] = useState<PdfReportData | null>(null);
+  const [showSections, setShowSections] = useState(false);
+  const [previewData, setPreviewData] = useState<PdfBundle | null>(null);
   // Prefer the logged-in user's display name (matches the "Uday Reddy" shown in the
   // top-right profile widget) over their raw login email, which is what the
   // Export PDF header should read — only fall back to email when no name is set.
   const userEmail = useSelector((s: RootState) => s.auth.user?.email);
   const exportedBy = getLocalUser().name || userEmail || '—';
 
-  // Fetch + shape the data, then open the preview (download happens from there).
-  const handleExport = async () => {
+  // Export step 2: fetch + shape only the chosen sections, then open the preview
+  // (download happens from there). Step 1 is the section picker.
+  const handleExport = async (sections: SectionKey[]) => {
     setExporting(true);
     try {
-      const { fetchReportData } = await import('./pdf/exportMembershipPdf');
-      const reportData = await fetchReportData(applied, exportedBy);
-      setPreviewData(reportData);
+      const { fetchReportBundle } = await import('./pdf/exportReportPdf');
+      const bundle = await fetchReportBundle(applied, sections, exportedBy, exportScope);
+      setShowSections(false);
+      setPreviewData(bundle);
     } catch (e) {
       toast.error(typeof e === 'string' ? e : 'Could not generate the report');
     } finally {
@@ -91,6 +95,12 @@ const Reports: React.FC = () => {
     applied.view === 'centre' && applied.centreId
       ? `Analytics for ${centres.find(c => c.code === applied.centreId)?.name ?? applied.centreId}.`
       : 'Network-wide analytics across all centres.';
+
+  // Where the exported figures come from, stated in the PDF header.
+  const exportScope =
+    applied.view === 'centre' && applied.centreId
+      ? (centres.find(c => c.code === applied.centreId)?.name ?? applied.centreId)
+      : `Network-wide${data?.meta ? ` (${data.meta.centreCount} centre${data.meta.centreCount === 1 ? '' : 's'})` : ''}`;
 
   const setTab = (tab: ReportTab) => setApplied(prev => ({ ...prev, tab }));
 
@@ -125,9 +135,9 @@ const Reports: React.FC = () => {
           className="flex items-center gap-1.5 rounded-lg bg-[#21295A] px-4 py-2 text-[12px] font-semibold text-white transition hover:bg-[#2d3570] disabled:opacity-50 print:hidden"
           disabled={exporting || (isLoading && !data)}
           type="button"
-          onClick={handleExport}
+          onClick={() => setShowSections(true)}
         >
-          {exporting ? 'Preparing…' : 'Export PDF'}
+          Export PDF
         </button>
       </div>
 
@@ -167,6 +177,15 @@ const Reports: React.FC = () => {
       </div>
 
       {renderTab()}
+
+      {showSections && (
+        <ExportSectionsModal
+          busy={exporting}
+          defaultSection={applied.tab}
+          onClose={() => setShowSections(false)}
+          onConfirm={handleExport}
+        />
+      )}
 
       {previewData && (
         <Suspense fallback={null}>
