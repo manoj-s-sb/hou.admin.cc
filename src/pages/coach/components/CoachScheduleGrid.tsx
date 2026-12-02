@@ -839,7 +839,7 @@ const CoachScheduleGrid: React.FC<{
           date.slots.length > 0 &&
           (isDateMarkedOff ? (
             <button
-              className="mt-1 rounded border border-gray-200 px-1.5 py-0.5 text-[8px] font-semibold text-gray-400 transition hover:border-green-200 hover:bg-green-50 hover:text-green-600"
+              className="mt-1 rounded border border-gray-200 px-2.5 py-1 text-[11px] font-semibold text-gray-400 transition hover:border-green-200 hover:bg-green-50 hover:text-green-600"
               title="Clear the Holiday flag — slots stay unavailable, reopen specific times manually"
               type="button"
               onClick={() => undoDayOff(date)}
@@ -848,7 +848,7 @@ const CoachScheduleGrid: React.FC<{
             </button>
           ) : (
             <button
-              className="mt-1 rounded border border-gray-200 px-1.5 py-0.5 text-[8px] font-semibold text-gray-400 transition hover:border-red-200 hover:bg-red-50 hover:text-red-500"
+              className="mt-1 rounded border border-gray-200 px-2.5 py-1 text-[11px] font-semibold text-gray-400 transition hover:border-red-200 hover:bg-red-50 hover:text-red-500"
               title="Mark this whole day off (holiday) — booked/locked slots stay untouched"
               type="button"
               onClick={() => {

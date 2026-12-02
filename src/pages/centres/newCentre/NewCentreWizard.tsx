@@ -8,9 +8,10 @@ import PhoneCodeSearchSelect from '../../../components/PhoneCodeSearchSelect';
 import endpoints from '../../../constants/endpoints';
 import api from '../../../services';
 import { createCentre, updateCentre } from '../../../store/centres/api';
-import { getMemberships } from '../../../store/memberships/api';
+import { getFxRates, getMemberships } from '../../../store/memberships/api';
 import { AppDispatch, RootState } from '../../../store/store';
 import { EMAIL_RE } from '../../../utils/validation';
+import { CURRENCIES } from '../../membership/constants';
 import {
   COUNTRIES,
   COUNTRY_DIAL_CODES,
@@ -30,7 +31,7 @@ import {
 
 import AdditionalFacilitiesStep from './AdditionalFacilitiesStep';
 import AllocationBar from './AllocationBar';
-import { buildCreatePayload } from './buildCreatePayload';
+import { buildCreatePayload, centreCurrency } from './buildCreatePayload';
 import { bundleToWizardState } from './bundleToWizardState';
 import { downloadCentrePdf } from './centrePdf';
 import { defaultPlanRow, toPlanCatalogue } from './liveCatalogue';
@@ -69,9 +70,8 @@ const initialState = (): WizardState => ({
   overallCapacity: '',
   foundationPool: '',
   battingLanes: 4,
-  bowlingLanes: 1,
   multipurposeLanes: 1,
-  facilities: ['Batting Lanes', 'Bowling Lanes'],
+  facilities: ['Batting Lanes', 'Hybrid Lanes'],
   slotDurationMinutes: 45,
   advanceBookingWindowDays: 7,
   additionalFacilities: [],
@@ -332,6 +332,26 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
     }
     return initialState();
   });
+  // ── Currency ──
+  // Every price on this centre is in the currency of its country (INR for India…),
+  // not always USD. A saved centre keeps the currency its prices were saved in.
+  // The global plan templates stay USD reference prices — they're converted
+  // below at the live FX rate (static fallback offline) as an editable starting point.
+  const currencyCode = centreCurrency(s).toUpperCase();
+  const currencySymbol = CURRENCIES.find(c => c.code === currencyCode)?.symbol ?? `${currencyCode} `;
+  const [fxRates, setFxRates] = useState<Record<string, number> | null>(null);
+  useEffect(() => {
+    dispatch(getFxRates())
+      .unwrap()
+      .then(r => setFxRates(r.rates ?? null))
+      .catch(() => setFxRates(null));
+  }, [dispatch]);
+  const convertUsd = (usd: number, code: string): number => {
+    if (code === 'USD') return usd;
+    const rate = fxRates?.[code] ?? CURRENCIES.find(c => c.code === code)?.rate ?? 1;
+    return Math.round(usd * rate * 100) / 100;
+  };
+
   const [saving, setSaving] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const [postcodeLooking, setPostcodeLooking] = useState(false);
@@ -492,6 +512,34 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalogue]);
 
+  // Country → currency changed (new centre only; a saved centre's currency is
+  // fixed): amounts typed so far are in the OLD currency, so start the plan
+  // prices over from the template's USD reference converted to the new one.
+  const prevCurrencyRef = useRef(currencyCode);
+  useEffect(() => {
+    const prev = prevCurrencyRef.current;
+    if (prev === currencyCode) return;
+    prevCurrencyRef.current = currencyCode;
+    const hadEnabled = s.plans.some(row => row.enabled);
+    setS(p => ({
+      ...p,
+      plans: p.plans.map(row => {
+        const meta = catalogue.find(c => c.id === row.planId);
+        if (!meta) return row;
+        return {
+          ...row,
+          fortnightlyPrice: convertUsd(meta.fortnightly, currencyCode),
+          annualPrice: row.offersAnnual ? convertUsd(meta.annual, currencyCode) : 0,
+          joiningFee: 0,
+          firstGuestFee: null,
+          extraSessionCost: null,
+        };
+      }),
+    }));
+    if (hadEnabled) toast(`Currency is now ${currencyCode} — plan prices were reset to the converted defaults.`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currencyCode]);
+
   const requestClose = useCallback(() => {
     if (
       dirtyRef.current &&
@@ -546,13 +594,12 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
   const overAllocated = capacity > 0 && allocatedTotal > capacity;
   const foundationOverflow = foundation > capacity && capacity > 0;
   // A lane type ticked under "Facilities Available" with a 0 count for that
-  // type — real data, not hypothetical (Houston: "Bowling Lanes" ticked, 0
-  // bowling lanes). Shown as a warning the moment it happens; only actually
+  // type — real data, not hypothetical (e.g. "Hybrid Lanes" ticked, 0
+  // hybrid lanes). Shown as a warning the moment it happens; only actually
   // blocks saving as Active (see `save`) — ticking a planned amenity before
   // its count is finalised is fine while still setting up.
   const laneFacilityMismatches = [
     { label: 'Batting Lanes', count: toNum(s.battingLanes) },
-    { label: 'Bowling Lanes', count: toNum(s.bowlingLanes) },
     { label: 'Hybrid Lanes', count: toNum(s.multipurposeLanes) },
   ].filter(({ label, count }) => s.facilities.includes(label) && count < 1);
   // A plan priced at $0 fortnightly with a real annual price (e.g. $9,999) is
@@ -613,9 +660,16 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
           hoursValid
         );
       case 2:
-        return capacity > 0 && !foundationOverflow && toNum(s.battingLanes) >= 0 && toNum(s.bowlingLanes) >= 0;
+        return capacity > 0 && !foundationOverflow && toNum(s.battingLanes) >= 0;
       case 3:
-        return true; // optional
+        // Optional step — but an enabled gym / membership add-on needs a display name
+        // (the saved facility's name is what the admin types there).
+        return s.additionalFacilities.every(
+          f =>
+            !f.enabled ||
+            !(f.type === 'gym' || (f.type === 'custom' && f.bookingModel === 'membership_addon')) ||
+            f.name.trim() !== ''
+        );
       case 4:
         return capacity > 0 && s.plans.some(p => p.enabled) && !overAllocated && !hasInvalidPlanPricing;
       case 5:
@@ -697,7 +751,7 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
     const tags = new Set<string>();
     catalogue.forEach(p => p.demographics.forEach(d => tags.add(d)));
     return [
-      { key: 'all', label: 'All plans' },
+      { key: 'all', label: 'All Plans' },
       ...Array.from(tags)
         .sort()
         .map(key => ({ key, label: labelForTag(key) })),
@@ -713,8 +767,8 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
       return;
     }
     // A lane type ticked in "Facilities Available" with a 0 count for that type
-    // is a real, live inconsistency today (Houston: "Bowling Lanes" ticked, 0
-    // bowling lanes) — allowed while still setting up (Draft/Staging), since an
+    // is a real, live inconsistency today (e.g. "Hybrid Lanes" ticked, 0
+    // hybrid lanes) — allowed while still setting up (Draft/Staging), since an
     // admin may tick a planned amenity before finalising its count, but blocked
     // the moment the centre is saved as Active: a member-facing centre can't
     // advertise a lane type it has none of.
@@ -755,7 +809,7 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
   };
 
   const onDownloadPdf = () => {
-    if (!downloadCentrePdf(s, catalogue)) {
+    if (!downloadCentrePdf(s, catalogue, currencySymbol)) {
       toast.error('Could not open the PDF — please allow pop-ups for this site.');
     }
   };
@@ -1338,8 +1392,7 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 20 }}>
                 <div className="flex flex-col gap-1">
                   <span className="cmx-field-label">
-                    Overall Capacity (total slots){' '}
-                    <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
+                    Overall Capacity <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
                   </span>
                   <NumberInput
                     className="cmx-field"
@@ -1443,7 +1496,7 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
               <div className="cmx-eyebrow" style={{ marginBottom: 14 }}>
                 Lanes
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14, marginBottom: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 14 }}>
                 <div className="flex flex-col gap-1">
                   <span className="cmx-field-label">
                     Batting Lanes <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
@@ -1453,17 +1506,6 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                     min={0}
                     value={typeof s.battingLanes === 'number' ? s.battingLanes : 0}
                     onValueChange={v => set({ battingLanes: v })}
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span className="cmx-field-label">
-                    Bowling Lanes <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
-                  </span>
-                  <NumberInput
-                    className="cmx-field"
-                    min={0}
-                    value={typeof s.bowlingLanes === 'number' ? s.bowlingLanes : 0}
-                    onValueChange={v => set({ bowlingLanes: v })}
                   />
                 </div>
                 <div className="flex flex-col gap-1">
@@ -1477,6 +1519,64 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                 </div>
               </div>
 
+              <div className="cmx-eyebrow" style={{ marginBottom: 14 }}>
+                Slot Configuration
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 20 }}>
+                <div className="flex flex-col gap-1">
+                  <span className="cmx-field-label">
+                    Slot Duration (minutes){' '}
+                    <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
+                  </span>
+                  <select
+                    className="cmx-field"
+                    value={s.slotDurationMinutes}
+                    onChange={e => set({ slotDurationMinutes: Number(e.target.value) })}
+                  >
+                    {SLOT_DURATIONS.map(d => (
+                      <option key={d} value={d}>
+                        {d} minutes
+                      </option>
+                    ))}
+                  </select>
+                  <div className="cmx-hint">Network standard: 45 mins</div>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <span className="cmx-field-label">Advance Booking Window (days)</span>
+                  <NumberInput
+                    className="cmx-field"
+                    max={30}
+                    min={1}
+                    value={s.advanceBookingWindowDays}
+                    onValueChange={v => set({ advanceBookingWindowDays: v })}
+                  />
+                  <div className="cmx-hint">Network default: 7 days</div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <button className="cmx-btn cmx-btn-outline" type="button" onClick={() => goStep(1)}>
+                  ← Back
+                </button>
+                <button className="cmx-btn cmx-btn-navy" type="button" onClick={() => goStep(3)}>
+                  Next: Add. Facilities →
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ══ STEP 3 ══ */}
+          {step === 3 && (
+            <div>
+              <AdditionalFacilitiesStep
+                currencySymbol={currencySymbol}
+                facilities={s.additionalFacilities}
+                facilityCode={s.shortCode.toUpperCase()}
+                plans={s.plans.filter(p => p.enabled)}
+                onChange={next => set({ additionalFacilities: next })}
+              />
+
+              <div style={{ height: 20 }} />
               <div className="cmx-eyebrow" style={{ marginBottom: 14 }}>
                 Facilities Available
               </div>
@@ -1534,8 +1634,8 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                     marginBottom: 14,
                   }}
                 >
-                  {laneFacilityMismatches.map(({ label }) => label).join(', ')} enabled above with a lane count of 0.
-                  Fine for now while setting up, but set at least 1 (or untick it) before saving as Active.
+                  {laneFacilityMismatches.map(({ label }) => label).join(', ')} ticked here, but its lane count in Step
+                  2 is 0. Fine for now while setting up, but set at least 1 (or untick it) before saving as Active.
                 </div>
               )}
               <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
@@ -1584,62 +1684,6 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                   {customFacilityError}
                 </div>
               )}
-
-              <div className="cmx-eyebrow" style={{ marginBottom: 14 }}>
-                Slot Configuration
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 20 }}>
-                <div className="flex flex-col gap-1">
-                  <span className="cmx-field-label">
-                    Slot Duration (minutes){' '}
-                    <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
-                  </span>
-                  <select
-                    className="cmx-field"
-                    value={s.slotDurationMinutes}
-                    onChange={e => set({ slotDurationMinutes: Number(e.target.value) })}
-                  >
-                    {SLOT_DURATIONS.map(d => (
-                      <option key={d} value={d}>
-                        {d} minutes
-                      </option>
-                    ))}
-                  </select>
-                  <div className="cmx-hint">Network standard: 45 mins</div>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span className="cmx-field-label">Advance Booking Window (days)</span>
-                  <NumberInput
-                    className="cmx-field"
-                    max={30}
-                    min={1}
-                    value={s.advanceBookingWindowDays}
-                    onValueChange={v => set({ advanceBookingWindowDays: v })}
-                  />
-                  <div className="cmx-hint">Network default: 7 days</div>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <button className="cmx-btn cmx-btn-outline" type="button" onClick={() => goStep(1)}>
-                  ← Back
-                </button>
-                <button className="cmx-btn cmx-btn-navy" type="button" onClick={() => goStep(3)}>
-                  Next: Add. Facilities →
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* ══ STEP 3 ══ */}
-          {step === 3 && (
-            <div>
-              <AdditionalFacilitiesStep
-                facilities={s.additionalFacilities}
-                facilityCode={s.shortCode.toUpperCase()}
-                plans={s.plans.filter(p => p.enabled)}
-                onChange={next => set({ additionalFacilities: next })}
-              />
 
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 20 }}>
                 <button className="cmx-btn cmx-btn-outline" type="button" onClick={() => goStep(2)}>
@@ -1730,7 +1774,22 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                             checked={row.enabled}
                             style={{ width: 16, height: 16, accentColor: meta.colour }}
                             type="checkbox"
-                            onChange={e => setPlan(meta.id, { enabled: e.target.checked })}
+                            onChange={e => {
+                              const enabled = e.target.checked;
+                              // Still the template's USD default (e.g. the row was seeded
+                              // before the currency was known)? Start from its conversion.
+                              const untouched = row.fortnightlyPrice === meta.fortnightly;
+                              setPlan(
+                                meta.id,
+                                enabled && untouched && currencyCode !== 'USD'
+                                  ? {
+                                      enabled,
+                                      fortnightlyPrice: convertUsd(meta.fortnightly, currencyCode),
+                                      annualPrice: row.offersAnnual ? convertUsd(meta.annual, currencyCode) : 0,
+                                    }
+                                  : { enabled }
+                              );
+                            }}
                           />
                           <span
                             style={{
@@ -1745,7 +1804,9 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                           <span style={{ fontSize: 11, color: 'var(--sub)' }}>· {meta.access}</span>
                         </label>
                         <div style={{ fontSize: 12, color: 'var(--sub)' }}>
-                          Fortnightly: ${meta.fortnightly} · Annual: ${meta.annual.toLocaleString()}
+                          Global price: ${meta.fortnightly} · Annual: ${meta.annual.toLocaleString()} (USD)
+                          {currencyCode !== 'USD' &&
+                            ` ≈ ${currencySymbol}${convertUsd(meta.fortnightly, currencyCode).toLocaleString()} · ${currencySymbol}${convertUsd(meta.annual, currencyCode).toLocaleString()}`}
                         </div>
                       </div>
 
@@ -1761,7 +1822,7 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                           >
                             <div className="flex flex-col gap-1">
                               <span className="cmx-field-label">
-                                Fortnightly Price{' '}
+                                Fortnightly Price ({currencySymbol}){' '}
                                 <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
                               </span>
                               <NumberInput
@@ -1773,12 +1834,12 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                                 onValueChange={v => setPlan(meta.id, { fortnightlyPrice: v })}
                               />
                               {showErrors && row.fortnightlyPrice <= 0 && (
-                                <div style={{ fontSize: 11, color: '#dc2626' }}>Must be above $0.</div>
+                                <div style={{ fontSize: 11, color: '#dc2626' }}>Must be above {currencySymbol}0.</div>
                               )}
                             </div>
                             <div className="flex flex-col gap-1">
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                <span className="cmx-field-label">Annual Price</span>
+                                <span className="cmx-field-label">Annual Price ({currencySymbol})</span>
                                 <label
                                   style={{
                                     display: 'flex',
@@ -1823,11 +1884,11 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                                 onValueChange={v => setPlan(meta.id, { annualPrice: v })}
                               />
                               {showErrors && row.offersAnnual && row.annualPrice <= 0 && (
-                                <div style={{ fontSize: 11, color: '#dc2626' }}>Must be above $0.</div>
+                                <div style={{ fontSize: 11, color: '#dc2626' }}>Must be above {currencySymbol}0.</div>
                               )}
                               {showErrors && row.offersAnnual && row.annualPrice > row.fortnightlyPrice * 26 && (
                                 <div style={{ fontSize: 11, color: '#dc2626' }}>
-                                  Can&apos;t exceed 26 × fortnightly ($
+                                  Can&apos;t exceed 26 × fortnightly ({currencySymbol}
                                   {(row.fortnightlyPrice * 26).toFixed(2)}).
                                 </div>
                               )}
@@ -1858,7 +1919,7 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                           </div>
                           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 10 }}>
                             <div className="flex flex-col gap-1">
-                              <span className="cmx-field-label">First Guest Fee (USD)</span>
+                              <span className="cmx-field-label">First Guest Fee ({currencyCode})</span>
                               <input
                                 className="cmx-field"
                                 min={0}
@@ -1893,7 +1954,7 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                           </div>
                           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 10 }}>
                             <div className="flex flex-col gap-1">
-                              <span className="cmx-field-label">Extra Session Cost (USD)</span>
+                              <span className="cmx-field-label">Extra Session Cost ({currencyCode})</span>
                               <input
                                 className="cmx-field"
                                 min={0}
@@ -1910,7 +1971,7 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                               />
                             </div>
                             <div className="flex flex-col gap-1">
-                              <span className="cmx-field-label">Joining Fee (USD)</span>
+                              <span className="cmx-field-label">Joining Fee ({currencyCode})</span>
                               <NumberInput
                                 className="cmx-field"
                                 min={0}
@@ -1988,7 +2049,7 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
               <div style={{ marginBottom: 14 }}>
                 <KeyDateField
                   errorMessage={showErrors && goLiveInPast ? "Can't be in the past." : undefined}
-                  label="Centre go-live date"
+                  label="Centre Go-Live Date"
                   timezone={s.timezone}
                   value={s.keyDates.goLiveAt}
                   onChange={v => set({ keyDates: { ...s.keyDates, goLiveAt: v } })}
@@ -2064,10 +2125,7 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                   rows={[
                     ['Overall Capacity', String(capacity || '—')],
                     ['Foundation Pool', String(foundation || '—')],
-                    [
-                      'Lanes',
-                      `${toNum(s.battingLanes)} batting · ${toNum(s.bowlingLanes)} bowling · ${toNum(s.multipurposeLanes)} hybrid`,
-                    ],
+                    ['Lanes', `${toNum(s.battingLanes)} batting · ${toNum(s.multipurposeLanes)} hybrid`],
                     ['Slot Duration', `${s.slotDurationMinutes} min`],
                     ['Booking Window', `${s.advanceBookingWindowDays} days`],
                     ['Facilities', s.facilities.join(', ') || '—'],
@@ -2084,8 +2142,8 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                       <div key={f.id} style={{ fontSize: 12.5 }}>
                         <strong>{f.name}</strong>
                         {f.type === 'gaming'
-                          ? ` — ${f.psUnits ?? 0} units · $${f.chargePerHour ?? 0}/hr · ${f.openTime}–${f.closeTime}`
-                          : ` — $${f.fortnightlyPrice}/slot · ${f.slotDuration} · ${f.openTime}–${f.closeTime}`}
+                          ? ` — ${f.psUnits ?? 0} units · ${currencySymbol}${f.chargePerHour ?? 0}/hr · ${f.openTime}–${f.closeTime}`
+                          : ` — ${currencySymbol}${f.fortnightlyPrice}/slot · ${f.slotDuration} · ${f.openTime}–${f.closeTime}`}
                       </div>
                     ))}
                   </div>
@@ -2165,7 +2223,10 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                               />
                               {meta.name}
                             </td>
-                            <td style={{ padding: '6px 8px' }}>${p.fortnightlyPrice}</td>
+                            <td style={{ padding: '6px 8px' }}>
+                              {currencySymbol}
+                              {p.fortnightlyPrice}
+                            </td>
                             <td style={{ padding: '6px 8px' }}>{p.allocatedSlots}</td>
                             <td style={{ padding: '6px 8px' }}>{p.isFoundationEligible ? 'Yes' : 'No'}</td>
                           </tr>

@@ -541,7 +541,7 @@ const RoleAccessStep: React.FC<RoleAccessStepProps> = ({
                       type="button"
                       onClick={() => setNewLevelScope('global')}
                     >
-                      All centres
+                      All Centres
                     </button>
                   </div>
                 </div>

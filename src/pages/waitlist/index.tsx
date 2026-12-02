@@ -355,7 +355,7 @@ const ExportPreviewModal: React.FC<{ data: ExportData; onClose: () => void }> = 
                   type="radio"
                   onChange={() => setRange('custom')}
                 />
-                Custom range
+                Custom Range
                 {range === 'custom' && (
                   <>
                     <span className="text-gray-400">— first</span>
@@ -601,7 +601,7 @@ export const AddLeadModal: React.FC<{
           </div>
           <div>
             <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-              Plan interest
+              Plan Interest
             </span>
             <select
               className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-[13px] text-gray-700 outline-none transition focus:border-[#21295A] focus:bg-white"
@@ -879,7 +879,7 @@ const WaitlistLeads = () => {
     const dynamic = Array.from(seen, ([value, label]) => ({ value, label })).sort((a, b) =>
       a.label.localeCompare(b.label)
     );
-    return [{ label: 'All types', value: 'all' }, ...dynamic];
+    return [{ label: 'All Types', value: 'all' }, ...dynamic];
   }, [waitlist]);
 
   // Applied client-side over the full loaded dataset (see fetchAllWaitlist) —

@@ -187,7 +187,7 @@ const ForgotPassword = () => {
           <form className="flex flex-col gap-4" onSubmit={handleOtpSubmit}>
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-semibold uppercase tracking-wide text-gray-500" htmlFor="fp-otp">
-                Verification code
+                Verification Code
               </label>
               <input
                 required
@@ -235,7 +235,7 @@ const ForgotPassword = () => {
           <form className="flex flex-col gap-4" onSubmit={handleResetSubmit}>
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-semibold uppercase tracking-wide text-gray-500" htmlFor="fp-new-password">
-                New password
+                New Password
               </label>
               <div className="relative">
                 <input
@@ -263,7 +263,7 @@ const ForgotPassword = () => {
                 className="text-xs font-semibold uppercase tracking-wide text-gray-500"
                 htmlFor="fp-confirm-password"
               >
-                Confirm password
+                Confirm Password
               </label>
               <div className="relative">
                 <input

@@ -784,7 +784,7 @@ const StaffManagement: React.FC = () => {
                   <p className="flex items-center gap-2 text-[12px] font-semibold text-indigo-700">
                     Access tiers
                     <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-600">
-                      Next phase
+                      Next Phase
                     </span>
                   </p>
                   <p className="mt-0.5 text-[12px] leading-relaxed text-indigo-600/80">
@@ -855,7 +855,7 @@ const StaffManagement: React.FC = () => {
                   <table className="min-w-full">
                     <thead>
                       <tr className="text-left text-[11px] font-bold uppercase tracking-wider text-gray-400">
-                        <th className="px-3 py-2">Feature area</th>
+                        <th className="px-3 py-2">Feature Area</th>
                         {(staffConfig?.accessLevels ?? []).map(level => (
                           <th key={level.id} className="px-3 py-2 text-center">
                             {level.label}
@@ -913,7 +913,7 @@ const StaffManagement: React.FC = () => {
                     </p>
                   </div>
                   <span className="rounded-full bg-amber-100 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-amber-600">
-                    Next phase
+                    Next Phase
                   </span>
                 </div>
               </div>

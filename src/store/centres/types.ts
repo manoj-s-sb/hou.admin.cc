@@ -210,7 +210,7 @@ export interface LanePitchBox {
 export interface ApiLane {
   type: 'lane';
   laneNo: number;
-  laneType: 'batting' | 'bowling' | 'hybrid';
+  laneType: 'batting' | 'hybrid';
   status: string;
   code: string;
   lanePitchMapping: Record<string, LanePitchBox>; // "60".."160"
@@ -278,7 +278,20 @@ export interface ApiMembershipSalesFlow {
  * page's Add/Edit form actually sends. CentreService transforms these into the
  * reference-schema READ shapes below (ApiGymPricing / ApiGymAccessDoor / ...) —
  * see _gym_pricing / _gym_access_control / _gym_free_trial / _gym_age_rules. */
+/** Which price blocks a gym/membership add-on carries: individual, bundled, or both. */
+export type ApiGymModel = 'individual' | 'bundled' | 'both';
+
+/** Bundled (multi-member) prices — request side. */
+export interface ApiGymBundledPricingInput {
+  fortnightlyPrice?: number;
+  /** null/absent = use the calculated annual price (same rule as the individual one). */
+  annualPrice?: number | null;
+  minMembers?: number;
+  maxMembers?: number;
+}
 export interface ApiGymAddonPricingInput {
+  /** Bundled block — only sent/used when the model is "bundled" or "both". */
+  bundled?: ApiGymBundledPricingInput;
   fortnightlyPrice?: number;
   /** Optional override of the calculated annual price (fortnightlyPrice × 26 ×
    * (1 - annualDiscountPct/100)). `null` (not just absent) means "use
@@ -320,8 +333,15 @@ export interface ApiGymPricing {
     currency?: string;
     savings?: { annual?: { percentage?: number } };
   };
-  /** Always null here — no separate family/bundled plan is admin-configured. */
-  bundled?: unknown;
+  /** Present only when the model is "bundled" or "both". */
+  bundled?: {
+    fortnightly?: number;
+    annual?: number;
+    currency?: string;
+    minMembers?: number | null;
+    maxMembers?: number | null;
+    savings?: { annual?: { percentage?: number } };
+  };
 }
 /** Shared by both bookingModels — accessControl is always a per-door map keyed
  * by door/room code (the room's own code, or "mainDoor" for the facility's main
@@ -363,6 +383,11 @@ export interface ApiProduct {
   code: string;
   facilityCode: string;
   isAddon?: boolean;
+  /** "gym" for a membership add-on (the stored gym has no bookingModel). */
+  subType?: string;
+  /** Gym only: individual | bundled | both. */
+  model?: ApiGymModel | null;
+  /** Legacy / pay-per-slot only — a gym created now doesn't store it; use isGymProduct(). */
   bookingModel?: string; // "pay_per_slot" (default) | "membership_addon" (Gym)
   name: string;
   description?: string;
@@ -376,7 +401,10 @@ export interface ApiProduct {
   version?: number;
   sessionRules?: {
     maxBookingsPerDay?: number;
-    maxActiveBookings?: number;
+    /** How many upcoming bookings one member can hold at once (pay-per-slot). */
+    maxActiveBookings?: number | null;
+    /** Minutes before the start a booking can still be edited / cancelled (pay-per-slot). */
+    editCancelCutoffMinutes?: number | null;
     advanceBookingDays?: number;
     noWalkIns?: boolean;
     // Pay-per-slot (podcast/meeting/gaming/custom) — hourly, variable-length
@@ -384,15 +412,14 @@ export interface ApiProduct {
     // and pays pricing.perHour × hours.
     minHours?: number;
     maxHours?: number;
-    // Gym-specific (reference field names). Gym's own "Session duration" is
-    // fixed, unlike the hourly model above — unaffected by it.
-    durationMinutes?: number;
+    // Gym: fixed "Session duration". Pay-per-slot: the length of one booking slot.
+    durationMinutes?: number | null;
     slotIncrementMinutes?: number;
     slotCapacity?: number;
     /** Minimum gap (hours) between a member's gym sessions — per membership
      * plan code assigned to this centre (e.g. {"premium": 4, "standard": 8}),
      * not a fixed tier split. See FacilityProductModal.tsx's gapHoursByPlan. */
-    bookingFrequency?: Record<string, number>;
+    bookingFrequency?: Record<string, number | { maxSessionsPerDay?: number | null; minGapHours?: number | null }>;
   };
   guestPolicy?: {
     maxGuestsPerSlot?: number;
@@ -418,21 +445,26 @@ export interface ApiProduct {
   // both (see ApiGymAccessDoor) — just keyed by whichever doors that
   // bookingModel's form configures.
   pricing?: ApiGymPricing | ApiPayPerSlotPricing;
-  /** Admin-only override tracking — NOT part of the reference schema (see
-   * ApiGymAddonPricingInput.annualPrice). null/absent = use the calculated
-   * annual price in pricing.individual.annual. */
+  /** Legacy only — older gyms stored this; a gym saved now does not. The annual
+   * override is recovered by comparing pricing.*.annual with the calculated price
+   * (see annualOverrideOf in pages/centres/gymProduct.ts). */
   addonPricing?: { annualPriceOverride?: number | null };
+  /** Pay-per-slot price block (reference shape): the hourly price entered in the portal is
+   * stored in `default.price`. Older rooms may still carry it in `pricing.perHour` instead. */
+  slotPricing?: {
+    default?: { price?: number | null; currency?: string };
+    texRateId?: string | null;
+    taxRate?: number | null;
+  };
   accessControl?: Record<string, ApiGymAccessDoor>;
   freeTrial?: ApiGymFreeTrialRead;
   ageRules?: ApiGymAgeRulesRead;
   inductionRequired?: boolean;
   // Outside the admin form's scope — populated by another process, read back
   // (and round-tripped) verbatim if present, otherwise null/absent.
-  subType?: string;
   cityCode?: string;
   countryCode?: string;
   stateCode?: string;
-  model?: unknown;
   stripe?: unknown;
   violationPolicy?: unknown;
   inductionRules?: unknown;
@@ -474,16 +506,19 @@ export interface ApiProductInput {
   // Already-nested shape (matches the real docs) — sent as-is instead of the
   // flat wizard fields above when the caller already has the real structure
   // (e.g. the Facilities page's "Add New" form). See ProductInput (backend).
-  // Pay-per-slot (podcast/meeting/gaming/custom) hourly pricing.
+  // Pay-per-slot (podcast/meeting/gaming/custom) hourly price — request-only: the backend
+  // stores it in slotPricing.default.price (no `pricing` block on the saved room).
   pricing?: ApiPayPerSlotPricing;
   sessionRules?: {
     maxBookingsPerDay?: number;
+    maxActiveBookings?: number;
+    editCancelCutoffMinutes?: number;
     advanceBookingDays?: number;
     noWalkIns?: boolean;
     // Pay-per-slot hourly booking range.
     minHours?: number;
     maxHours?: number;
-    // Gym-specific.
+    // Gym session length / pay-per-slot slot length.
     durationMinutes?: number;
     slotStartIntervalMinutes?: number;
     maxMembersPerSlot?: number;
@@ -512,6 +547,8 @@ export interface ApiProductInput {
   // omit for the default "pay_per_slot". These groups are stored verbatim,
   // same shape as ApiProduct's.
   bookingModel?: string;
+  /** Gym: individual | bundled | both. */
+  model?: ApiGymModel;
   addonPricing?: ApiGymAddonPricingInput;
   freeTrial?: ApiGymFreeTrialInput;
   ageRules?: ApiGymAgeRulesInput;
@@ -548,7 +585,11 @@ export interface ApiProductUpdateInput {
   doorPinBeforeMinutes?: number;
   facilityPinBeforeMinutes?: number;
   // Gym's own fixed "Session duration" — unaffected by the hourly model above.
-  durationMinutes?: number;
+  /** Gym session length / pay-per-slot slot length; send an explicit null to clear it. */
+  durationMinutes?: number | null;
+  /** Pay-per-slot only; an explicit null clears the value. */
+  maxActiveBookings?: number | null;
+  editCancelCutoffMinutes?: number | null;
   slotCapacity?: number;
   maxBookingsPerDay?: number;
   advanceBookingDays?: number;
@@ -563,6 +604,8 @@ export interface ApiProductUpdateInput {
   closeTime?: string;
   // Membership add-on (Gym) fields.
   bookingModel?: string;
+  /** Gym: individual | bundled | both. */
+  model?: ApiGymModel;
   addonPricing?: ApiGymAddonPricingInput;
   freeTrial?: ApiGymFreeTrialInput;
   ageRules?: ApiGymAgeRulesInput;
@@ -632,7 +675,6 @@ export interface Centre {
   overallCapacity: number;
   foundationPool: number;
   battingLanes: number;
-  bowlingLanes: number;
   multipurposeLanes: number;
   slotDurationMinutes: number;
   advanceBookingWindowDays: number;
@@ -799,6 +841,9 @@ export interface WizardState {
   state: string;
   postcode: string;
   country: string;
+  /** Currency this centre's prices are saved in (e.g. 'INR'). Only set when
+   * editing a saved centre — for a new centre it is derived from `country`. */
+  currency?: string;
   timezone: string;
   phone: string;
   email: string;
@@ -808,7 +853,6 @@ export interface WizardState {
   overallCapacity: number | '';
   foundationPool: number | '';
   battingLanes: number | '';
-  bowlingLanes: number | '';
   multipurposeLanes: number | '';
   facilities: string[];
   slotDurationMinutes: number;
@@ -894,7 +938,18 @@ export interface AdditionalFacility {
   // separate rate is configured.
   /** Optional override of the calculated annual price — see ApiGymPricingTier. */
   annualPrice?: number;
-  gymModel?: 'bundled' | 'standalone' | 'both';
+  /** Gym / membership add-on: which price blocks to create (default individual). */
+  gymModel?: ApiGymModel;
+  /** Pay-per-booking: length of one booking slot (minutes), and the two booking limits. */
+  sessionDurationMinutes?: number;
+  maxActiveBookings?: number;
+  editCancelCutoffMinutes?: number;
+  /** Bundled prices — used when gymModel is "bundled" or "both". */
+  bundledFortnightlyPrice?: number;
+  /** Optional override of the calculated bundled annual price. */
+  bundledAnnualPrice?: number;
+  bundledMinMembers?: number;
+  bundledMaxMembers?: number;
   slotStartIntervalMinutes?: number;
   maxMembersPerSlot?: number;
   /** Minimum gap (hours) between a member's gym sessions, per membership plan

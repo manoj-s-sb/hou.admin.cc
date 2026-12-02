@@ -348,7 +348,7 @@ const ReviewModal = ({ log, onClose, onSave }: ReviewModalProps) => {
                     className="text-[11px] font-semibold uppercase tracking-wider text-gray-400"
                     htmlFor="rv-search"
                   >
-                    Find member
+                    Find Member
                   </label>
                   {memberSelected && (
                     <button

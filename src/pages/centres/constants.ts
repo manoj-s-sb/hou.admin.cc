@@ -3,7 +3,15 @@ import type { CSSProperties } from 'react';
 import { getAllTimezones, getCountry, getTimezone } from 'countries-and-timezones';
 import worldCountries from 'world-countries';
 
-import type { AdditionalFacilityType, CentreApiStatus, OperatingHoursMap, PlanId } from '../../store/centres/types';
+import { CURRENCIES } from '../membership/constants';
+
+import type {
+  AdditionalFacilityType,
+  CentreApiStatus,
+  CentreBundle,
+  OperatingHoursMap,
+  PlanId,
+} from '../../store/centres/types';
 
 export const PLAN_COLORS: Record<PlanId, string> = {
   premium: '#21295A',
@@ -252,7 +260,6 @@ export const isValidPhoneLength = (localNumber: string, countryCode: string): bo
 // duplicated the same concept under two different names/places in the wizard.
 export const FACILITY_OPTIONS = [
   'Batting Lanes',
-  'Bowling Lanes',
   'Hybrid Lanes',
   'Simulator Bay',
   'Coaching Area',
@@ -416,6 +423,39 @@ const PLAN_COUNTRY_CODE_ALIASES: Record<string, string> = { GB: 'UK', USA: 'US',
 export const normalizePlanCountryCode = (code: string): string => {
   const upper = (code || '').toUpperCase();
   return PLAN_COUNTRY_CODE_ALIASES[upper] ?? upper;
+};
+
+// The currency a centre in each country charges in — keyed on PLAN_COUNTRY_CHIPS's
+// codes, and limited to the currencies the Membership Plans page can convert to
+// (see CURRENCIES in pages/membership/constants.ts). Any other country falls
+// back to USD, the network base currency.
+export const COUNTRY_CURRENCY: Record<string, string> = {
+  US: 'USD',
+  AU: 'AUD',
+  IN: 'INR',
+  UK: 'GBP',
+  NZ: 'NZD',
+  ZA: 'ZAR',
+};
+export const currencyForCountry = (code?: string): string => {
+  const upper = (code || '').toUpperCase();
+  // A stored alpha-3 ('IND', 'AUS'…) maps back to this app's own code first.
+  return COUNTRY_CURRENCY[normalizePlanCountryCode(COUNTRY_ISO3_TO_CODE[upper] ?? upper)] ?? 'USD';
+};
+
+/** The currency a loaded centre's prices are in: what its plans were saved with,
+ * else the one for its country. */
+export const centreCurrencyOf = (bundle?: CentreBundle | null): string => {
+  const saved = (bundle?.memberships ?? [])
+    .map(m => String((m.pricing?.regular as { currency?: unknown } | undefined)?.currency ?? ''))
+    .find(Boolean);
+  return (saved || currencyForCountry(bundle?.facility?.countryCode)).toUpperCase();
+};
+
+/** Display symbol for a currency code (e.g. 'INR' → '₹'); the code itself when unknown. */
+export const currencySymbolFor = (code?: string): string => {
+  const upper = (code || 'USD').toUpperCase();
+  return CURRENCIES.find(c => c.code === upper)?.symbol ?? `${upper} `;
 };
 
 /** Narrows PLAN_COUNTRY_CHIPS down to just the countries a REAL centre exists

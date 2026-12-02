@@ -281,7 +281,7 @@ const EditSeriesModal = ({ isOpen, seriesId, occurrenceDate, timeSlots, onClose,
                       <option value="monthly_after_count">Monthly — After a number of occurrences</option>
                       <option value="monthly_on_date">Monthly — On a specific date</option>
                       <option value="monthly_never">Monthly — Never</option>
-                      <option value="specific_dates">Specific dates</option>
+                      <option value="specific_dates">Specific Dates</option>
                     </select>
                   </div>
 
@@ -316,7 +316,7 @@ const EditSeriesModal = ({ isOpen, seriesId, occurrenceDate, timeSlots, onClose,
                   {recurrenceType === 'monthly' && endType !== 'on_date' && (
                     <div>
                       <label className={labelCls} htmlFor="es-monthly-through">
-                        End date
+                        End Date
                       </label>
                       <input
                         className={inputCls}
@@ -337,7 +337,7 @@ const EditSeriesModal = ({ isOpen, seriesId, occurrenceDate, timeSlots, onClose,
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className={labelCls} htmlFor="es-start-time">
-                        Start time
+                        Start Time
                       </label>
                       <select
                         className={inputCls}
@@ -357,7 +357,7 @@ const EditSeriesModal = ({ isOpen, seriesId, occurrenceDate, timeSlots, onClose,
                     </div>
                     <div>
                       <label className={labelCls} htmlFor="es-end-time">
-                        End time
+                        End Time
                       </label>
                       <select
                         className={inputCls}
@@ -398,7 +398,7 @@ const EditSeriesModal = ({ isOpen, seriesId, occurrenceDate, timeSlots, onClose,
                   {(recurrenceType === 'specific_dates' || endType === 'on_date') && (
                     <div>
                       <label className={labelCls} htmlFor="es-end-date">
-                        End date
+                        End Date
                       </label>
                       <input
                         className={inputCls}

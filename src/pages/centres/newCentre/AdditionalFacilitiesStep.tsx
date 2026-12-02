@@ -2,10 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import NumberInput from '../../../components/NumberInput';
 import { uploadProductImage } from '../../../store/centres/api';
+import { GYM_MODEL_OPTIONS } from '../gymProduct';
 
 import type {
   AdditionalFacility,
   AdditionalFacilityType,
+  ApiGymModel,
   WizardFacilityImage,
   WizardPlanRow,
 } from '../../../store/centres/types';
@@ -70,8 +72,8 @@ const FIELD_LABEL = 'text-[11px] font-semibold uppercase tracking-[0.04em] text-
 const FIELD_ERROR = 'text-[11px] text-red-600';
 const HELPER_TEXT = 'text-[11px] text-sub';
 
-const money = (n: number): string =>
-  `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (n: number, symbol = '$'): string =>
+  `${symbol}${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 let seq = 0;
 const uid = (type: string) => {
@@ -111,6 +113,13 @@ export const makeAdditionalFacility = (type: AdditionalFacilityType, index = 1):
   slotStartIntervalMinutes: type === 'gym' || type === 'custom' ? 15 : undefined,
   maxMembersPerSlot: type === 'gym' || type === 'custom' ? 10 : undefined,
   gapHoursByPlan: type === 'gym' || type === 'custom' ? {} : undefined,
+  // Gym / membership add-on price blocks: individual (default), bundled or both.
+  gymModel: type === 'gym' || type === 'custom' ? 'individual' : undefined,
+  // Pay-per-booking facilities: slot length defaults to 60 min (limits stay blank = null).
+  sessionDurationMinutes: type !== 'gym' ? 60 : undefined,
+  bundledFortnightlyPrice: type === 'gym' || type === 'custom' ? 10 : undefined,
+  bundledMinMembers: type === 'gym' || type === 'custom' ? 2 : undefined,
+  bundledMaxMembers: type === 'gym' || type === 'custom' ? 4 : undefined,
   freeGymEntryWithLaneBooking: type === 'gym' || type === 'custom' ? true : undefined,
   freeTrialSlots: type === 'gym' || type === 'custom' ? 1 : undefined,
   minimumAge: type === 'gym' || type === 'custom' ? 13 : undefined,
@@ -148,6 +157,8 @@ interface Props {
    * Empty until the admin has visited that step, same as Form B's own
    * "no membership plans assigned yet" fallback. */
   plans: WizardPlanRow[];
+  /** Symbol of the centre's currency (e.g. '₹') for the price labels. Defaults to '$'. */
+  currencySymbol?: string;
 }
 
 const SectionLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -379,7 +390,13 @@ const WizardImageUpload: React.FC<{
   );
 };
 
-const AdditionalFacilitiesStep: React.FC<Props> = ({ facilities, onChange, facilityCode, plans }) => {
+const AdditionalFacilitiesStep: React.FC<Props> = ({
+  facilities,
+  onChange,
+  facilityCode,
+  plans,
+  currencySymbol = '$',
+}) => {
   const patch = (id: string, p: Partial<AdditionalFacility>) =>
     onChange(facilities.map(f => (f.id === id ? { ...f, ...p } : f)));
 
@@ -403,6 +420,42 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({ facilities, onChange, facil
 
   // ── per-facility config form ──
   const renderConfig = (f: AdditionalFacility, roomLabel?: string) => {
+    /** Pay-per-booking: slot length + the two booking limits (podcast / meeting / gaming / custom). */
+    const bookingLimitFields = (f: AdditionalFacility) => (
+      <>
+        <label className="flex flex-col gap-1">
+          <span className={FIELD_LABEL}>Session duration (minutes)</span>
+          <NumberInput
+            className={FF_INPUT}
+            min={1}
+            value={f.sessionDurationMinutes ?? null}
+            onValueChange={v => patch(f.id, { sessionDurationMinutes: v ?? undefined })}
+          />
+          <span className={HELPER_TEXT}>Length of one booking slot, e.g. 60.</span>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className={FIELD_LABEL}>Max active bookings per member</span>
+          <NumberInput
+            className={FF_INPUT}
+            min={0}
+            value={f.maxActiveBookings ?? null}
+            onValueChange={v => patch(f.id, { maxActiveBookings: v ?? undefined })}
+          />
+          <span className={HELPER_TEXT}>Upcoming bookings one member can hold at once. Blank = no limit.</span>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className={FIELD_LABEL}>Edit / cancel cut-off (minutes before start)</span>
+          <NumberInput
+            className={FF_INPUT}
+            min={0}
+            value={f.editCancelCutoffMinutes ?? null}
+            onValueChange={v => patch(f.id, { editCancelCutoffMinutes: v ?? undefined })}
+          />
+          <span className={HELPER_TEXT}>Members can&apos;t edit or cancel inside this window. Blank = none.</span>
+        </label>
+      </>
+    );
+
     // Custom facilities can be either facility type the Facilities page
     // offers — this selector drives which config form (below) renders.
     const facilityTypeSelector = f.type === 'custom' && (
@@ -436,10 +489,49 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({ facilities, onChange, facil
           'Age ranges overlap — the "parental consent" range must start after the "parent present" range ends.';
       }
       const annualGymPrice = f.fortnightlyPrice * 26 * (1 - (f.annualDiscountPct ?? 0) / 100);
+      const gymModel = f.gymModel ?? 'individual';
+      const showIndividual = gymModel !== 'bundled';
+      const showBundled = gymModel !== 'individual';
+      const annualBundledPrice = (f.bundledFortnightlyPrice ?? 0) * 26 * (1 - (f.annualDiscountPct ?? 0) / 100);
+      // Under Booking Model → Membership Add-On: which price blocks to create.
+      const modelSelector = (
+        <label className="flex flex-col gap-1" style={{ marginBottom: 12 }}>
+          <span className={FIELD_LABEL}>Model</span>
+          <select
+            className={FF_INPUT}
+            value={gymModel}
+            onChange={e => patch(f.id, { gymModel: e.target.value as ApiGymModel })}
+          >
+            {GYM_MODEL_OPTIONS.map(o => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          <span className={HELPER_TEXT}>
+            Individual = one member&apos;s price · Bundled = a group price · Both = offer both.
+          </span>
+        </label>
+      );
 
       return (
         <>
           {facilityTypeSelector}
+          {modelSelector}
+          {/* Same order as the Facilities page's Add form: Booking Model → Model → Display Name. */}
+          <label className="flex flex-col gap-1" style={{ marginBottom: 12 }}>
+            <span className={FIELD_LABEL}>
+              Display Name <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
+            </span>
+            <input
+              className={FF_INPUT}
+              placeholder="e.g. Gym Access, Pool Access"
+              type="text"
+              value={f.name}
+              onChange={e => patch(f.id, { name: e.target.value })}
+            />
+            {!f.name.trim() && <span className={FIELD_ERROR}>Display name is required.</span>}
+          </label>
           <label className="flex flex-col gap-1" style={{ marginBottom: 12 }}>
             <span className={FIELD_LABEL}>Rules and Guidelines</span>
             <textarea
@@ -452,32 +544,98 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({ facilities, onChange, facil
             />
           </label>
           <SectionLabel>{addonLabel} Pricing</SectionLabel>
+          {showIndividual && (
+            <>
+              {showBundled && <div className={HELPER_TEXT}>Individual</div>}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+                <label className="flex flex-col gap-1">
+                  <span className={FIELD_LABEL}>
+                    Fortnightly {addonLabel.toLowerCase()} price ({currencySymbol}){' '}
+                    <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
+                  </span>
+                  <NumberInput
+                    className={FF_INPUT}
+                    min={0}
+                    step={0.01}
+                    value={f.fortnightlyPrice}
+                    onValueChange={v => patch(f.id, { fortnightlyPrice: v })}
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className={FIELD_LABEL}>Annual price ({currencySymbol})</span>
+                  <NumberInput
+                    className={FF_INPUT}
+                    min={0}
+                    placeholder={money(annualGymPrice, currencySymbol)}
+                    step={0.01}
+                    value={f.annualPrice ?? null}
+                    onValueChange={v => patch(f.id, { annualPrice: v })}
+                  />
+                  <span className={HELPER_TEXT}>
+                    Leave blank to use the calculated price ({money(annualGymPrice, currencySymbol)}).
+                  </span>
+                </label>
+              </div>
+            </>
+          )}
+          {showBundled && (
+            <>
+              {showIndividual && <div className={HELPER_TEXT}>Bundled</div>}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+                <label className="flex flex-col gap-1">
+                  <span className={FIELD_LABEL}>
+                    Fortnightly bundled price per member ({currencySymbol}){' '}
+                    <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
+                  </span>
+                  <NumberInput
+                    className={FF_INPUT}
+                    min={0}
+                    step={0.01}
+                    value={f.bundledFortnightlyPrice ?? null}
+                    onValueChange={v => patch(f.id, { bundledFortnightlyPrice: v })}
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className={FIELD_LABEL}>Bundled annual price ({currencySymbol})</span>
+                  <NumberInput
+                    className={FF_INPUT}
+                    min={0}
+                    placeholder={money(annualBundledPrice, currencySymbol)}
+                    step={0.01}
+                    value={f.bundledAnnualPrice ?? null}
+                    onValueChange={v => patch(f.id, { bundledAnnualPrice: v })}
+                  />
+                  <span className={HELPER_TEXT}>
+                    Leave blank to use the calculated price ({money(annualBundledPrice, currencySymbol)}).
+                  </span>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className={FIELD_LABEL}>Minimum members</span>
+                  <NumberInput
+                    className={FF_INPUT}
+                    min={1}
+                    step={1}
+                    value={f.bundledMinMembers ?? null}
+                    onValueChange={v => patch(f.id, { bundledMinMembers: v })}
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className={FIELD_LABEL}>Maximum members</span>
+                  <NumberInput
+                    className={FF_INPUT}
+                    min={1}
+                    step={1}
+                    value={f.bundledMaxMembers ?? null}
+                    onValueChange={v => patch(f.id, { bundledMaxMembers: v })}
+                  />
+                  {(f.bundledMaxMembers ?? 0) < (f.bundledMinMembers ?? 0) && (
+                    <span className={FIELD_ERROR}>Maximum must not be below the minimum.</span>
+                  )}
+                </label>
+              </div>
+            </>
+          )}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
-            <label className="flex flex-col gap-1">
-              <span className={FIELD_LABEL}>
-                Fortnightly {addonLabel.toLowerCase()} price ($){' '}
-                <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
-              </span>
-              <NumberInput
-                className={FF_INPUT}
-                min={0}
-                step={0.01}
-                value={f.fortnightlyPrice}
-                onValueChange={v => patch(f.id, { fortnightlyPrice: v })}
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className={FIELD_LABEL}>Annual price ($)</span>
-              <NumberInput
-                className={FF_INPUT}
-                min={0}
-                placeholder={money(annualGymPrice)}
-                step={0.01}
-                value={f.annualPrice ?? null}
-                onValueChange={v => patch(f.id, { annualPrice: v })}
-              />
-              <span className={HELPER_TEXT}>Leave blank to use the calculated price ({money(annualGymPrice)}).</span>
-            </label>
             <label className="flex flex-col gap-1">
               <span className={FIELD_LABEL}>Annual discount (%)</span>
               <NumberInput
@@ -534,7 +692,7 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({ facilities, onChange, facil
           <SectionLabel>Guest Access</SectionLabel>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
             <label className="flex flex-col gap-1">
-              <span className={FIELD_LABEL}>Extra guest price ($)</span>
+              <span className={FIELD_LABEL}>Extra guest price ({currencySymbol})</span>
               <NumberInput
                 className={FF_INPUT}
                 min={0}
@@ -740,7 +898,7 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({ facilities, onChange, facil
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-sub">
-                Charge per hour ($)
+                Charge per hour ({currencySymbol})
               </span>
               <NumberInput
                 className={FF_INPUT}
@@ -782,6 +940,11 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({ facilities, onChange, facil
               Min session must be ≤ Max session.
             </div>
           )}
+
+          <SectionLabel>Booking Rules</SectionLabel>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+            {bookingLimitFields(f)}
+          </div>
 
           <SectionLabel>Access &amp; PINs</SectionLabel>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
@@ -844,7 +1007,9 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({ facilities, onChange, facil
         <SectionLabel>Pricing</SectionLabel>
         <div style={{ marginBottom: 12 }}>
           <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-sub">Price per hour ($)</span>
+            <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-sub">
+              Price per hour ({currencySymbol})
+            </span>
             <NumberInput
               className={FF_INPUT}
               min={0}
@@ -860,14 +1025,16 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({ facilities, onChange, facil
         <SectionLabel>Capacity &amp; Access</SectionLabel>
         <div style={{ marginBottom: 12 }}>
           <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-sub">Total booking hours</span>
+            <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-sub">
+              Max hours per booking
+            </span>
             <NumberInput
               className={FF_INPUT}
               min={1}
               value={f.maxBookableHours ?? 2}
               onValueChange={v => patch(f.id, { maxBookableHours: v })}
             />
-            <span className={HELPER_TEXT}>A member picks any whole number of hours, from 1 up to this.</span>
+            <span className={HELPER_TEXT}>Longest single booking a member can make. They pick 1 hour up to this.</span>
           </label>
         </div>
         <div style={{ marginBottom: 12 }}>
@@ -885,22 +1052,13 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({ facilities, onChange, facil
         <SectionLabel>Guest Access</SectionLabel>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
           <label className="flex flex-col gap-1">
-            <span className={FIELD_LABEL}>Extra guest price ($)</span>
+            <span className={FIELD_LABEL}>Extra guest price ({currencySymbol})</span>
             <NumberInput
               className={FF_INPUT}
               min={0}
               step={0.01}
               value={f.guestSessionPrice}
               onValueChange={v => patch(f.id, { guestSessionPrice: v })}
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className={FIELD_LABEL}>Free guests per billing cycle</span>
-            <NumberInput
-              className={FF_INPUT}
-              min={0}
-              value={f.freeGuestVisits}
-              onValueChange={v => patch(f.id, { freeGuestVisits: v })}
             />
           </label>
         </div>
@@ -925,6 +1083,7 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({ facilities, onChange, facil
               onValueChange={v => patch(f.id, { advanceBookingDays: v ?? undefined })}
             />
           </label>
+          {bookingLimitFields(f)}
         </div>
 
         <SectionLabel>Access &amp; PINs</SectionLabel>

@@ -3,6 +3,7 @@ import React from 'react';
 import { useSelector } from 'react-redux';
 
 import { has, num } from '../../../utils/format';
+import { centreCurrencyOf, currencySymbolFor } from '../constants';
 
 import type { RootState } from '../../../store/store';
 
@@ -18,8 +19,8 @@ const PLAN_META: Record<string, { name: string; color: string; access: string }>
 // Display order matching the reference layout.
 const ORDER = ['premium', 'standard', 'family', 'offpeak', 'nightowl'];
 
-const money = (v: unknown): string =>
-  `$${num(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (v: unknown, symbol = '$'): string =>
+  `${symbol}${num(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const sectionLabel: React.CSSProperties = {
   fontSize: 12,
@@ -42,6 +43,7 @@ const PlansPricing: React.FC = () => {
   const bundle = useSelector((s: RootState) => s.centres.details);
   const facilities = useSelector((s: RootState) => s.centres.facilities);
   const memberships = bundle?.memberships ?? [];
+  const symbol = currencySymbolFor(centreCurrencyOf(bundle));
   // Real Cosmos shape is an object per plan ({ planId, maxSlots, includedInFoundation,
   // status }), not a bare number — the allocated slot count is its maxSlots field.
   const caps = (bundle?.membershipSalesFlow?.capacity?.plans ?? {}) as Record<
@@ -185,11 +187,11 @@ const PlansPricing: React.FC = () => {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, margin: '14px 0 12px' }}>
                 <div>
                   <div style={colLabel}>Fortnightly</div>
-                  <div style={colValue}>{money(p.fortnightly)}</div>
+                  <div style={colValue}>{money(p.fortnightly, symbol)}</div>
                 </div>
                 <div>
                   <div style={colLabel}>Annual</div>
-                  <div style={colValue}>{money(p.annual)}</div>
+                  <div style={colValue}>{money(p.annual, symbol)}</div>
                 </div>
                 <div>
                   <div style={colLabel}>Access hours</div>
@@ -214,7 +216,7 @@ const PlansPricing: React.FC = () => {
         {[
           {
             label: 'First Guest Fee',
-            value: has(firstGuestFee) ? money(firstGuestFee) : '—',
+            value: has(firstGuestFee) ? money(firstGuestFee, symbol) : '—',
             suffix: '',
             note: 'Network default',
           },
@@ -223,14 +225,14 @@ const PlansPricing: React.FC = () => {
             value: has(additionalGuestDiscount)
               ? additionalGuestIsPct
                 ? `${num(additionalGuestDiscount)}%`
-                : money(additionalGuestDiscount)
+                : money(additionalGuestDiscount, symbol)
               : '—',
             suffix: has(additionalGuestDiscount) && additionalGuestIsPct ? 'off' : '',
             note: 'Network default',
           },
           {
             label: 'Extra Session Cost',
-            value: has(extraSessionCost) ? money(extraSessionCost) : '—',
+            value: has(extraSessionCost) ? money(extraSessionCost, symbol) : '—',
             suffix: '',
             note: 'Centre-specific',
           },

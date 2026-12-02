@@ -54,10 +54,73 @@ import {
 import type { FacilitySummary } from '../../store/centres/types';
 import type { AppDispatch, RootState } from '../../store/store';
 
+// ── Draft autosave (add flow only — editing an existing member never touches
+// this). Kept in this browser's localStorage, like the New Centre wizard's draft.
+// Deliberately NOT saved: passwords (never leave plain text in the browser),
+// uploaded documents and photos (files can't be stored there) — those are
+// re-entered after resuming.
+const STAFF_DRAFT_KEY = 'newStaffMemberDraft';
+
+interface StaffDraft {
+  activeStep: StepKey;
+  profile: ProfileFormState;
+  selectedRoles: Record<string, boolean>;
+  accessLevel: string | null;
+  coachProfile: CoachProfileFormState;
+  loginEmail: string;
+  loginEmailOverridden: boolean;
+  sendWelcomeEmail: boolean;
+  twoFAEnabled: boolean;
+  assignedCentres: string[];
+  countryCode: string;
+  modulePerms: PermGrid;
+  touchedModules: string[];
+}
+
+// True only when the admin has actually entered something — an untouched form
+// is never worth saving or offering to "restore".
+const staffDraftHasContent = (d: StaffDraft): boolean =>
+  JSON.stringify(d.profile) !== JSON.stringify(initialProfile) ||
+  Object.values(d.selectedRoles).some(Boolean) ||
+  Boolean(d.accessLevel) ||
+  JSON.stringify(d.coachProfile) !== JSON.stringify(initialCoachProfile) ||
+  d.assignedCentres.length > 0 ||
+  Boolean(d.countryCode) ||
+  d.touchedModules.length > 0 ||
+  d.loginEmailOverridden;
+
+const loadStaffDraft = (): StaffDraft | null => {
+  try {
+    const raw = localStorage.getItem(STAFF_DRAFT_KEY);
+    const draft = raw ? (JSON.parse(raw) as StaffDraft) : null;
+    return draft && staffDraftHasContent(draft) ? draft : null;
+  } catch {
+    return null; // corrupt/old-shape draft — start with a blank form instead of crashing
+  }
+};
+
+const saveStaffDraft = (draft: StaffDraft) => {
+  try {
+    localStorage.setItem(STAFF_DRAFT_KEY, JSON.stringify(draft));
+  } catch {
+    // localStorage unavailable/full — autosave is best-effort only
+  }
+};
+
+const clearStaffDraft = () => {
+  try {
+    localStorage.removeItem(STAFF_DRAFT_KEY);
+  } catch {
+    // ignore
+  }
+};
+
 const AddStaffMember: React.FC = () => {
   const navigate = useNavigate();
   const { staffId } = useParams<{ staffId?: string }>();
   const isEditMode = Boolean(staffId);
+  // Read once, on first render — a saved add-flow draft to resume from.
+  const [initialDraft] = useState<StaffDraft | null>(() => (staffId ? null : loadStaffDraft()));
 
   const goBack = () => {
     if (isEditMode && staffId) navigate(buildRoute.viewStaffMember(staffId));
@@ -78,14 +141,16 @@ const AddStaffMember: React.FC = () => {
   } = useSelector((state: RootState) => state.staff);
 
   // Wizard state
-  const [activeStep, setActiveStep] = useState<StepKey>('profile');
+  const [activeStep, setActiveStep] = useState<StepKey>(initialDraft?.activeStep ?? 'profile');
 
   // Form state
-  const [profile, setProfile] = useState<ProfileFormState>(initialProfile);
-  const [selectedRoles, setSelectedRoles] = useState<Record<string, boolean>>({});
-  const [accessLevel, setAccessLevel] = useState<string | null>(null);
+  const [profile, setProfile] = useState<ProfileFormState>(initialDraft?.profile ?? initialProfile);
+  const [selectedRoles, setSelectedRoles] = useState<Record<string, boolean>>(initialDraft?.selectedRoles ?? {});
+  const [accessLevel, setAccessLevel] = useState<string | null>(initialDraft?.accessLevel ?? null);
   // Coach Profile — only meaningful while 'coach' is one of the selected roles.
-  const [coachProfile, setCoachProfile] = useState<CoachProfileFormState>(initialCoachProfile);
+  const [coachProfile, setCoachProfile] = useState<CoachProfileFormState>(
+    initialDraft?.coachProfile ?? initialCoachProfile
+  );
   const [existingCoachCode, setExistingCoachCode] = useState<string | null>(null);
   // Coach photo — same newly-selected-file vs. already-saved-SAS-URL split as
   // the staff member's own profile photo.
@@ -94,13 +159,13 @@ const AddStaffMember: React.FC = () => {
   const [documents, setDocuments] = useState<Record<string, File>>({});
   const [docErrors, setDocErrors] = useState<Record<string, string>>({});
   const [profileImage, setProfileImage] = useState<string>('');
-  const [loginEmail, setLoginEmail] = useState('');
+  const [loginEmail, setLoginEmail] = useState(initialDraft?.loginEmail ?? '');
   const [defaultPassword, setDefaultPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [sendWelcomeEmail, setSendWelcomeEmail] = useState(true);
+  const [sendWelcomeEmail, setSendWelcomeEmail] = useState(initialDraft?.sendWelcomeEmail ?? true);
   // Tracks whether the login email has been initialised/edited so the
   // auto-fill effect doesn't refill it after the user clears it.
-  const loginEmailInitedRef = useRef(false);
+  const loginEmailInitedRef = useRef(Boolean(initialDraft?.loginEmail));
   // Tracks whether the admin has EXPLICITLY edited Login Email themselves
   // (Account step) -- as opposed to it merely being seeded from the contact
   // email. Login Email defaults to, and stays in sync with, the contact
@@ -111,18 +176,18 @@ const AddStaffMember: React.FC = () => {
   // credential (uniqueId) on the old value — the Staff list (which reads
   // uniqueId) and login itself kept showing/requiring the old email even
   // though the Staff Profile page showed the new one.
-  const loginEmailOverriddenRef = useRef(false);
+  const loginEmailOverriddenRef = useRef(initialDraft?.loginEmailOverridden ?? false);
 
   // Edit-mode prefill state (derived from staffDetails in store)
   const [existingDocs, setExistingDocs] = useState<StaffDocument[]>([]);
   const [existingPhotoUrl, setExistingPhotoUrl] = useState<string>('');
   const [editFacilityCode, setEditFacilityCode] = useState<string>('');
   // Centres a centre-scoped staff member is assigned to (codes). Used for both create & edit.
-  const [assignedCentres, setAssignedCentres] = useState<string[]>([]);
+  const [assignedCentres, setAssignedCentres] = useState<string[]>(initialDraft?.assignedCentres ?? []);
   // Country a country-scoped staff member manages (code). Used instead of centres.
-  const [countryCode, setCountryCode] = useState<string>('');
+  const [countryCode, setCountryCode] = useState<string>(initialDraft?.countryCode ?? '');
   const [editStatus, setEditStatus] = useState<string>('active');
-  const [twoFAEnabled, setTwoFAEnabled] = useState(true);
+  const [twoFAEnabled, setTwoFAEnabled] = useState(initialDraft?.twoFAEnabled ?? true);
   // True while a new role is being persisted (drives the create-role button state).
   const [creatingRole, setCreatingRole] = useState(false);
   // True while a new access level is being persisted.
@@ -131,8 +196,8 @@ const AddStaffMember: React.FC = () => {
   // Module Permissions grid (extended staff config). `touchedModules` records exactly
   // which module ids the admin has manually checked/unchecked, so a role-defaults
   // refresh (on role change) only overwrites modules the admin hasn't customized.
-  const [modulePerms, setModulePerms] = useState<PermGrid>({});
-  const [touchedModules, setTouchedModules] = useState<Set<string>>(() => new Set());
+  const [modulePerms, setModulePerms] = useState<PermGrid>(initialDraft?.modulePerms ?? {});
+  const [touchedModules, setTouchedModules] = useState<Set<string>>(() => new Set(initialDraft?.touchedModules ?? []));
   const [modulePermError, setModulePermError] = useState<string | null>(null);
 
   // Real centre catalogue for the Assigned Centres picker (centre-scoped levels).
@@ -768,6 +833,7 @@ const AddStaffMember: React.FC = () => {
     );
 
     if (createStaff.fulfilled.match(action)) {
+      clearStaffDraft(); // the member now exists for real — stop offering this draft
       // Refresh the cached list (scope-aware — see buildStaffListParams) so the new
       // member shows immediately, even when they're country-/global-scoped and the
       // viewer's own facility/country wouldn't otherwise include them.
@@ -853,6 +919,90 @@ const AddStaffMember: React.FC = () => {
     setActiveStep(key);
   };
 
+  // ── Draft autosave / restore (add flow only) ──
+  // The effect below runs once on mount and once after Clear Draft with
+  // nothing new to save — this flag skips exactly those runs.
+  const skipNextSaveRef = useRef(true);
+  useEffect(() => {
+    if (isEditMode) return;
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
+    const draft: StaffDraft = {
+      activeStep,
+      profile,
+      selectedRoles,
+      accessLevel,
+      coachProfile,
+      loginEmail,
+      loginEmailOverridden: loginEmailOverriddenRef.current,
+      sendWelcomeEmail,
+      twoFAEnabled,
+      assignedCentres,
+      countryCode,
+      modulePerms,
+      touchedModules: Array.from(touchedModules),
+    };
+    if (staffDraftHasContent(draft)) saveStaffDraft(draft);
+    else clearStaffDraft(); // back to blank — nothing left worth restoring
+  }, [
+    isEditMode,
+    activeStep,
+    profile,
+    selectedRoles,
+    accessLevel,
+    coachProfile,
+    loginEmail,
+    sendWelcomeEmail,
+    twoFAEnabled,
+    assignedCentres,
+    countryCode,
+    modulePerms,
+    touchedModules,
+  ]);
+
+  useEffect(() => {
+    if (initialDraft) {
+      toast("Restored your unsaved draft. Passwords, photos and documents aren't saved, so add them again.", {
+        id: 'staff-draft-restored',
+        icon: '📝',
+        duration: 6000,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Add flow only — wipes the autosaved draft and puts every field back to blank.
+  const handleClearDraft = () => {
+    if (!window.confirm('Clear your saved draft? This empties every field on this form — it cannot be undone.')) return;
+    clearStaffDraft();
+    skipNextSaveRef.current = true;
+    loginEmailInitedRef.current = false;
+    loginEmailOverriddenRef.current = false;
+    setActiveStep('profile');
+    setProfile(initialProfile);
+    setSelectedRoles({});
+    setAccessLevel(null);
+    setCoachProfile(initialCoachProfile);
+    setCoachPhotoImage('');
+    setDocuments({});
+    setDocErrors({});
+    setProfileImage('');
+    setLoginEmail('');
+    setDefaultPassword('');
+    setConfirmPassword('');
+    setSendWelcomeEmail(true);
+    setTwoFAEnabled(true);
+    setAssignedCentres([]);
+    setCountryCode('');
+    setModulePerms({});
+    setTouchedModules(new Set());
+    setModulePermError(null);
+    setShowProfileErrors(false);
+    toast('Draft cleared', { icon: '🗑️' });
+  };
+
   const nextStepLabel = STEPS[activeIndex + 1]?.key === 'account' ? 'Account Setup' : STEPS[activeIndex + 1]?.label;
 
   return (
@@ -879,6 +1029,15 @@ const AddStaffMember: React.FC = () => {
               : 'Fill in details across all sections then save.'}
           </p>
         </div>
+        {!isEditMode && (
+          <button
+            className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-gray-500 transition hover:text-[#21295A]"
+            type="button"
+            onClick={handleClearDraft}
+          >
+            Clear Draft
+          </button>
+        )}
       </div>
 
       {isEditMode && isDetailsLoading && (

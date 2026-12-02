@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { toast } from 'react-hot-toast';
 import { useDispatch, useSelector } from 'react-redux';
 
 import FilterBar, { FilterBarField } from '../../components/FilterBar';
 import { LoaderSpinner } from '../../components/Loader';
+import StatusChips, { StatusChip } from '../../components/StatusChips';
 import DataTable from '../../components/Table/DataTable';
 import { ColumnDef, TableColumn } from '../../components/Table/types';
 import { useScopedFacilityCode } from '../../hooks/useScopedFacilityCode';
 import { addTourNote, inductionList, updateTourStatus } from '../../store/induction/api';
+import { fetchBookingTotal } from '../../store/induction/counts';
 import { Induction } from '../../store/induction/types';
 import { AppDispatch, RootState } from '../../store/store';
 import { formatDateAsAuthored, formatDateTimeAsAuthored, formatTimeRangeAsAuthored } from '../../utils/dateUtils';
@@ -67,7 +69,42 @@ const Tours = () => {
 
   const currentLimit = inductionListData.limit || 20;
 
-  const applyFilters = (page = 1, limit = currentLimit) => {
+  // Status chip counts — follow the currently applied Date + Search, independent
+  // of which status is selected. Fetched locally (never dispatched to Redux).
+  const [statusCounts, setStatusCounts] = useState<Record<string, number | null>>({});
+  const countsRequestRef = useRef(0);
+
+  const loadStatusCounts = (date: string, search: string) => {
+    const requestId = (countsRequestRef.current += 1);
+    const query = {
+      type: 'tourbooking',
+      ...(date ? { date } : ALL_TIME_RANGE),
+      search,
+      facilityCode,
+    };
+    const statuses: [string, string][] = [
+      ['all', ''],
+      ['pending', 'confirmed'],
+      ['completed', 'completed'],
+      ['noshow', 'noshow'],
+      ['cancelled', 'cancelled'],
+    ];
+    Promise.all(
+      statuses.map(([key, backendStatus]) =>
+        fetchBookingTotal(query, backendStatus)
+          .then(total => [key, total] as const)
+          .catch(() => [key, null] as const)
+      )
+    ).then(entries => {
+      // A newer request started meanwhile — drop this stale result.
+      if (requestId === countsRequestRef.current) setStatusCounts(Object.fromEntries(entries));
+    });
+  };
+
+  const applyFilters = (page = 1, limit = currentLimit, statusOverride?: string) => {
+    const effectiveStatus = statusOverride ?? statusFilter;
+    // Counts only depend on Date + Search, so skip the refetch when merely paging.
+    if (page === 1) loadStatusCounts(selectedDate, searchFilter);
     // No exact date picked → default to the current month (same range the unified
     // Calendar page shows by default), instead of sending date: '' which the
     // backend rejects outright (previously caused the list to silently show
@@ -81,11 +118,27 @@ const Tours = () => {
         type: 'tourbooking',
         listLimit: limit,
         search: searchFilter,
-        status: statusFilter === 'pending' ? 'confirmed' : statusFilter,
+        status: effectiveStatus === 'pending' ? 'confirmed' : effectiveStatus,
         facilityCode,
       })
     );
   };
+
+  // Clicking a status chip behaves like picking it in the Status dropdown and
+  // hitting Apply — the new status is passed straight through since the
+  // setState below wouldn't be visible to applyFilters' closure yet.
+  const handleChipSelect = (status: string) => {
+    setStatusFilter(status);
+    applyFilters(1, currentLimit, status);
+  };
+
+  const statusChips: StatusChip[] = [
+    { value: 'all', label: 'Total', count: statusCounts.all, tone: 'indigo' },
+    { value: 'pending', label: 'Pending', count: statusCounts.pending, tone: 'amber' },
+    { value: 'completed', label: 'Completed', count: statusCounts.completed, tone: 'green' },
+    { value: 'noshow', label: 'No Show', count: statusCounts.noshow, tone: 'orange' },
+    { value: 'cancelled', label: 'Cancelled', count: statusCounts.cancelled, tone: 'red' },
+  ];
 
   useEffect(() => {
     applyFilters();
@@ -285,6 +338,9 @@ const Tours = () => {
         <p className="mt-1 text-[12px] font-medium text-gray-400">Manage tour bookings and attendance</p>
       </div>
 
+      {/* ── Status chips ────────────────────────────────────── */}
+      <StatusChips active={statusFilter} chips={statusChips} title="Tour Overview" onSelect={handleChipSelect} />
+
       {/* ── Filter Bar ──────────────────────────────────────── */}
       <FilterBar
         fields={
@@ -325,6 +381,7 @@ const Tours = () => {
           setSearchFilter('');
           setSelectedDate('');
           setStatusFilter('all');
+          loadStatusCounts('', '');
           dispatch(
             inductionList({
               date: '',

@@ -337,7 +337,7 @@ const Tailgate = () => {
             value={centreCode}
             onChange={e => selectCentre(e.target.value)}
           >
-            <option value="">All centres</option>
+            <option value="">All Centres</option>
             {centres.map(c => (
               <option key={c.code} value={c.code}>
                 {countryFlag(c.countryCode)} {c.name}

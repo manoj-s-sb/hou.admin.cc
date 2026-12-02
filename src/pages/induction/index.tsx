@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { toast } from 'react-hot-toast';
 import { useDispatch, useSelector } from 'react-redux';
@@ -6,11 +6,13 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import FilterBar, { FilterBarField } from '../../components/FilterBar';
 import { LoaderSpinner } from '../../components/Loader';
+import StatusChips, { StatusChip } from '../../components/StatusChips';
 import DataTable from '../../components/Table/DataTable';
 import { ColumnDef, TableColumn } from '../../components/Table/types';
 import { buildRoute } from '../../constants/routes';
 import { useScopedFacilityCode } from '../../hooks/useScopedFacilityCode';
 import { inductionList, updateInductionBookingStatus } from '../../store/induction/api';
+import { countCompletedWhere, fetchBookingTotal } from '../../store/induction/counts';
 import { AppDispatch, RootState } from '../../store/store';
 import { formatDateAsAuthored, formatTimeRangeAsAuthored } from '../../utils/dateUtils';
 import { logger } from '../../utils/logger';
@@ -132,6 +134,35 @@ const Induction = () => {
     setSearchParams(params, { replace: true });
   };
 
+  // Status chip counts — follow the applied Date + Search, independent of which
+  // status is selected. Fetched locally (never dispatched to Redux).
+  const [statusCounts, setStatusCounts] = useState<Record<string, number | null>>({});
+  const countsRequestRef = useRef(0);
+
+  const loadStatusCounts = (date: string, search: string) => {
+    const requestId = (countsRequestRef.current += 1);
+    const query = { type: 'inductionbooking', ...dateParamsFor(date), search, facilityCode };
+    const settle = <T,>(key: string, p: Promise<T>) => p.then(v => [key, v] as const).catch(() => [key, null] as const);
+
+    Promise.all([
+      settle('all', fetchBookingTotal(query, '')),
+      settle('pending', fetchBookingTotal(query, 'confirmed')),
+      settle('noshow', fetchBookingTotal(query, 'noshow')),
+      settle('cancelled', fetchBookingTotal(query, 'cancelled')),
+      settle('completedTotal', fetchBookingTotal(query, 'completed')),
+      // "Partial Completed" is a client-only split of the backend's 'completed'.
+      settle('partialcompleted', countCompletedWhere(query, isPartialCompleted)),
+    ]).then(entries => {
+      // A newer request started meanwhile — drop this stale result.
+      if (requestId !== countsRequestRef.current) return;
+      const next: Record<string, number | null> = Object.fromEntries(entries);
+      const { completedTotal } = next;
+      const partial = next.partialcompleted;
+      next.completed = completedTotal === null || partial === null ? null : Math.max(0, completedTotal - partial);
+      setStatusCounts(next);
+    });
+  };
+
   /** Re-runs the currently-applied list query — used after any status change
    * (undo, cancel) so the row's new status reflects immediately. */
   const refetchInductionList = () => {
@@ -147,6 +178,8 @@ const Induction = () => {
         facilityCode,
       })
     );
+    // A status change (undo/cancel) shifts the chip counts too.
+    loadStatusCounts(applied.date, applied.search);
   };
 
   useEffect(() => {
@@ -178,6 +211,32 @@ const Induction = () => {
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch, searchParams, facilityCode]);
+
+  // Chip counts only depend on the applied Date + Search (+ centre), so a status
+  // change alone doesn't refetch them.
+  const appliedDate = searchParams.get('date') ?? '';
+  const appliedSearch = searchParams.get('search') ?? '';
+  useEffect(() => {
+    loadStatusCounts(appliedDate, appliedSearch);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appliedDate, appliedSearch, facilityCode]);
+
+  // Clicking a status chip behaves like picking it in the Status dropdown and
+  // hitting Apply.
+  const handleChipSelect = (status: string) => {
+    const next: FilterState = { ...filters, status };
+    setFilters(next);
+    setSearchParams(filtersToSearchParams(next), { replace: true });
+  };
+
+  const statusChips: StatusChip[] = [
+    { value: 'all', label: 'Total', count: statusCounts.all, tone: 'indigo' },
+    { value: 'pending', label: 'Pending Activation', count: statusCounts.pending, tone: 'amber' },
+    { value: 'completed', label: 'Completed', count: statusCounts.completed, tone: 'green' },
+    { value: 'partialcompleted', label: 'Partial Completed', count: statusCounts.partialcompleted, tone: 'teal' },
+    { value: 'noshow', label: 'No Show', count: statusCounts.noshow, tone: 'orange' },
+    { value: 'cancelled', label: 'Cancelled', count: statusCounts.cancelled, tone: 'red' },
+  ];
 
   const currentPage = inductionListData?.page ? inductionListData.page - 1 : 0;
   const rowsPerPage = inductionListData?.limit || 20;
@@ -449,6 +508,9 @@ const Induction = () => {
         <h1 className="text-[18px] font-bold tracking-tight text-[#21295A]">Induction</h1>
         <p className="mt-1 text-[12px] font-medium text-gray-400">Manage induction bookings and attendance</p>
       </div>
+
+      {/* ── Status chips ────────────────────────────────────── */}
+      <StatusChips active={filters.status} chips={statusChips} title="Induction Overview" onSelect={handleChipSelect} />
 
       {/* ── Filter Bar ──────────────────────────────────────── */}
       <FilterBar
