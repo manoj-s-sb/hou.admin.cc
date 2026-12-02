@@ -2,7 +2,7 @@ import React from 'react';
 
 import { Circle, Font, Page, Path, Rect, StyleSheet, Svg, Text, View } from '@react-pdf/renderer';
 
-import type { PdfBar, PdfHeaderData, PdfRegion, PdfRow, PdfStat } from './reportPdfData';
+import type { PdfBar, PdfHeaderData, PdfRow, PdfStat } from './reportPdfData';
 
 // Disable automatic hyphenation network-wide for this PDF — react-pdf's default
 // hyphenation engine was breaking short words mid-syllable in narrow cells
@@ -84,17 +84,20 @@ export const s = StyleSheet.create({
   filterLabel: { width: 82, fontSize: 8.5, color: C.sub },
   filterVal: { flex: 1, fontSize: 8.5, fontFamily: 'Helvetica-Bold', color: C.ink },
 
-  // section banner (top of every section)
+  // section banner (when the blocks move on to a new section)
   sectionBanner: {
-    marginTop: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
+    marginTop: 18,
     borderBottomWidth: 1.5,
     borderBottomColor: C.headerBlue,
-    paddingBottom: 5,
+    paddingBottom: 4,
   },
   sectionBannerTitle: { fontSize: 14, fontFamily: 'Helvetica-Bold', color: C.headerBlue },
-  sectionBannerSub: { fontSize: 8.5, color: C.sub, marginLeft: 8 },
+
+  // one titled block (card)
+  block: { marginTop: 14, borderWidth: 1, borderColor: C.border, borderRadius: 6, padding: 12 },
+  blockHead: { flexDirection: 'row', alignItems: 'baseline', marginBottom: 8 },
+  blockTitle: { fontSize: 10, fontFamily: 'Helvetica-Bold', color: C.ink },
+  blockSub: { fontSize: 8, color: C.sub, marginLeft: 6 },
 
   // KPI strip
   kpiStrip: { flexDirection: 'row', borderWidth: 1, borderColor: C.border, borderRadius: 6, marginTop: 14 },
@@ -204,7 +207,7 @@ export const Sparkline: React.FC<{ values: number[] }> = ({ values }) => {
   );
 };
 
-export const Donut: React.FC<{ regions: PdfRegion[] }> = ({ regions }) => {
+export const Donut: React.FC<{ regions: Array<{ count: number; color: string }> }> = ({ regions }) => {
   const total = regions.reduce((a, r) => a + r.count, 0) || 1;
   const cx = 45;
   const cy = 45;
@@ -241,8 +244,8 @@ export const Badge: React.FC<{ label: string; color: string }> = ({ label, color
 // ─── composite blocks ──────────────────────────────────────────────────
 
 /** Row of headline stat cards. */
-export const KpiStrip: React.FC<{ kpis: PdfStat[] }> = ({ kpis }) => (
-  <View style={s.kpiStrip}>
+export const KpiStrip: React.FC<{ kpis: PdfStat[]; flush?: boolean }> = ({ kpis, flush }) => (
+  <View style={flush ? [s.kpiStrip, { marginTop: 0 }] : s.kpiStrip}>
     {kpis.map((k, i) => (
       <View key={k.label} style={i === kpis.length - 1 ? s.kpiColLast : s.kpiCol}>
         <Text style={s.kpiLabel}>{k.label.toUpperCase()}</Text>
@@ -262,14 +265,15 @@ export interface TableColumn {
 }
 
 /** Generic data table: header row + body rows. Cells are plain text or {text,color,bold}. */
-export const PdfTable: React.FC<{ columns: TableColumn[]; rows: PdfRow[]; title?: string }> = ({
+export const PdfTable: React.FC<{ columns: TableColumn[]; rows: PdfRow[]; title?: string; flush?: boolean }> = ({
   columns,
   rows,
   title,
+  flush,
 }) => (
   <View>
     {title ? <Text style={s.tableTitle}>{title}</Text> : null}
-    <View style={title ? [s.table, { marginTop: 0 }] : s.table}>
+    <View style={title || flush ? [s.table, { marginTop: 0 }] : s.table}>
       <View style={s.thead}>
         {columns.map(c => (
           <Text key={c.label} style={[s.th, { width: c.width, textAlign: c.align ?? 'left' }]}>
@@ -311,10 +315,9 @@ export const PdfTable: React.FC<{ columns: TableColumn[]; rows: PdfRow[]; title?
   </View>
 );
 
-/** Card holding a list of horizontal progress bars. */
-export const BarCard: React.FC<{ title: string; bars: PdfBar[] }> = ({ title, bars }) => (
-  <View style={s.card}>
-    <Text style={s.cardTitle}>{title}</Text>
+/** Horizontal progress bars (label · bar · value). The block frame supplies the title. */
+export const BarList: React.FC<{ bars: PdfBar[] }> = ({ bars }) => (
+  <View>
     {bars.length === 0 ? (
       <Text style={s.empty}>No data for the selected filters.</Text>
     ) : (
@@ -388,27 +391,37 @@ const ReportHeader: React.FC<{ header: PdfHeaderData }> = ({ header }) => (
   </View>
 );
 
+/** Section heading, shown when the blocks move on to a new report section. */
+export const SectionBanner: React.FC<{ title: string }> = ({ title }) => (
+  <View minPresenceAhead={140} style={s.sectionBanner} wrap={false}>
+    <Text style={s.sectionBannerTitle}>{title}</Text>
+  </View>
+);
+
 /**
- * One section of the report. Starts on its own page; the first section's page also
- * carries the full report header (who/when/filters/date range).
+ * A titled block of the report (chart, table, stat row). Cards never split across a
+ * page break unless `wrap` is set (long tables), so a chart is never cut in half.
  */
-export const SectionPage: React.FC<{
-  header: PdfHeaderData;
+export const BlockFrame: React.FC<{
   title: string;
-  subtitle: string;
-  first: boolean;
+  subtitle?: string;
+  wrap?: boolean;
   children: React.ReactNode;
-}> = ({ header, title, subtitle, first, children }) => (
-  <Page size="A4" style={s.page}>
-    {first && <ReportHeader header={header} />}
-
-    <View style={first ? s.sectionBanner : [s.sectionBanner, { marginTop: 0 }]}>
-      <Text style={s.sectionBannerTitle}>{title}</Text>
-      <Text style={s.sectionBannerSub}>{subtitle}</Text>
+}> = ({ title, subtitle, wrap = false, children }) => (
+  <View style={s.block} wrap={wrap}>
+    <View style={s.blockHead}>
+      <Text style={s.blockTitle}>{title}</Text>
+      {subtitle ? <Text style={s.blockSub}>{subtitle}</Text> : null}
     </View>
-
     {children}
+  </View>
+);
 
+/** The whole report: one flowing A4 page set — header once, the blocks, a fixed footer. */
+export const ReportPage: React.FC<{ header: PdfHeaderData; children: React.ReactNode }> = ({ header, children }) => (
+  <Page size="A4" style={s.page}>
+    <ReportHeader header={header} />
+    {children}
     <View fixed style={s.footer}>
       <Text style={s.footTxt}>
         Confidential · For internal use only · {header.scope} · {header.periodLabel} ({header.dateRange})

@@ -40,6 +40,13 @@ const PdfPreviewModal: React.FC<Props> = ({ data, onClose }) => {
           </div>
           <div className="flex items-center gap-2">
             <button
+              className="rounded-lg border border-gray-200 px-4 py-2 text-[12px] font-semibold text-gray-600 transition hover:bg-gray-50"
+              type="button"
+              onClick={onClose}
+            >
+              ← Back to edit
+            </button>
+            <button
               className="rounded-lg bg-[#21295A] px-4 py-2 text-[12px] font-semibold text-white transition hover:bg-[#2d3570] disabled:opacity-50"
               disabled={downloading}
               type="button"

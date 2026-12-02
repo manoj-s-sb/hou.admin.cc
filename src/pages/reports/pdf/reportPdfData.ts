@@ -1,55 +1,26 @@
 /**
  * Shapes the reports API responses into the display-ready models the PDF renderers
- * consume — one builder per exportable section (Overview, Membership, Utilisation,
+ * consume — one builder per report section (Overview, Membership, Utilisation,
  * Sessions, Capacity) plus the shared header (who exported it, when, and exactly
  * which filters / date range the figures were pulled with).
+ *
+ * The export is made of "blocks" (see blocks.ts). A section's data is built only
+ * when at least one of its blocks was picked.
  *
  * The analytics API tracks Active vs. Inactive members per centre; Suspended /
  * Expired member states aren't exposed, so they are deliberately NOT shown in the
  * PDF (Inactive is derived as Total − Active) rather than printed as a made-up 0.
  */
+import { SECTION_LABEL, sectionsOf, type BlockId, type SectionKey } from './blocks';
+
 import type {
   CapacityData,
   MembershipData,
   OverviewData,
-  ReportTab,
   ReportsRequest,
   SessionsData,
   UtilisationData,
 } from '../../../store/reports/types';
-
-// ─── sections ──────────────────────────────────────────────────────────
-export type SectionKey = ReportTab;
-
-/** Fixed order the sections appear in inside a combined PDF (same as the tab order). */
-export const SECTION_ORDER: SectionKey[] = ['overview', 'membership', 'utilisation', 'sessions', 'capacity'];
-
-export const SECTION_LABEL: Record<SectionKey, string> = {
-  overview: 'Overview',
-  membership: 'Membership',
-  utilisation: 'Utilisation',
-  sessions: 'Sessions',
-  capacity: 'Capacity',
-};
-
-export const SECTION_DESCRIPTION: Record<SectionKey, string> = {
-  overview: 'Active members, bookings, utilisation and the per-centre summary',
-  membership: 'Member status, plan distribution and the per-centre breakdown',
-  utilisation: 'Utilisation heatmap, per-centre utilisation and capacity usage',
-  sessions: 'Session types, totals and per-centre session detail',
-  capacity: 'Slots, centre capacity, plan fill rates and waitlist',
-};
-
-/** Which API tabs have to be fetched to build the chosen sections. Membership also
- * needs the Overview tab (its per-centre active/total counts come from there). */
-export const requiredTabs = (sections: SectionKey[]): ReportTab[] => {
-  const need = new Set<ReportTab>();
-  sections.forEach(sec => {
-    need.add(sec);
-    if (sec === 'membership') need.add('overview');
-  });
-  return SECTION_ORDER.filter(t => need.has(t));
-};
 
 // ─── shared models ─────────────────────────────────────────────────────
 export interface PdfStat {
@@ -73,9 +44,23 @@ export interface PdfBar {
   pct: number;
   color: string;
 }
+/** Data for the grouped bar chart. `values[categoryIndex][seriesIndex]`. */
+export interface PdfChartData {
+  categories: string[];
+  series: Array<{ label: string; color: string }>;
+  values: number[][];
+  /** Single-series charts coloured per category (e.g. Bookings by Centre). */
+  pointColors?: string[];
+}
+export interface PdfSlice {
+  name: string;
+  count: number;
+  color: string;
+  pct: number;
+}
 
 export interface PdfHeaderData {
-  /** "Reports" for a combined export, "<Section> Report" for a single section. */
+  /** "Reports" for a multi-section export, "<Section> Report" when it's one section. */
   title: string;
   /** "Network-wide (12 centres)" or the picked centre's name. */
   scope: string;
@@ -84,7 +69,7 @@ export interface PdfHeaderData {
   dateRange: string;
   /** Extra applied options worth stating (e.g. non-active centres included). */
   options: string[];
-  /** Labels of the sections included, in PDF order. */
+  /** "Overview (3)", "Capacity (2)" … sections included with their block counts. */
   sections: string[];
   exportedBy: string;
   /** Export date AND time. */
@@ -98,17 +83,6 @@ export interface PdfStatus {
   label: string;
   count: number;
   pct: number;
-}
-export interface PdfPlan {
-  name: string;
-  color: string;
-  count: number;
-  pct: number;
-}
-export interface PdfRegion {
-  name: string;
-  count: number;
-  color: string;
 }
 export interface PdfBadge {
   label: string;
@@ -126,10 +100,16 @@ export interface PdfCentre {
   trend: number[];
 }
 export interface PdfMembershipData {
-  kpis: PdfStat[];
+  /** Members per plan — one stat card per plan. */
+  planCards: PdfStat[];
+  /** Plan share donut (+ legend). */
+  plans: PdfSlice[];
+  planTotal: number;
+  /** Members per plan, per centre. */
+  planBreakdown: PdfChartData;
+  /** The "Centre Membership Summary" block: status split, centre table, insights. */
+  summaryKpis: PdfStat[];
   statuses: PdfStatus[];
-  plans: PdfPlan[];
-  regions: PdfRegion[];
   centres: PdfCentre[];
   insights: { top: string; warn: string };
 }
@@ -137,18 +117,21 @@ export interface PdfMembershipData {
 // ─── other sections ────────────────────────────────────────────────────
 export interface PdfOverviewData {
   kpis: PdfStat[];
+  growth: PdfChartData;
+  bookings: PdfChartData;
   centreRows: PdfRow[];
-  growthRows: PdfRow[];
 }
 export interface PdfUtilisationData {
   kpis: PdfStat[];
   heatmap: { days: string[]; hours: string[]; data: number[][] };
   centreBars: PdfBar[];
-  usageRows: PdfRow[];
+  usage: PdfChartData;
 }
 export interface PdfSessionsData {
   kpis: PdfStat[];
-  distribution: PdfBar[];
+  distribution: PdfSlice[];
+  distributionTotal: number;
+  hours: PdfChartData;
   centreRows: PdfRow[];
 }
 export interface PdfCapacityData {
@@ -160,10 +143,10 @@ export interface PdfCapacityData {
 
 export interface PdfBundle {
   header: PdfHeaderData;
-  /** Sections included, already in PDF order. */
-  sections: SectionKey[];
-  membership?: PdfMembershipData;
+  /** Blocks to render, in the order the admin arranged them. */
+  blocks: BlockId[];
   overview?: PdfOverviewData;
+  membership?: PdfMembershipData;
   utilisation?: PdfUtilisationData;
   sessions?: PdfSessionsData;
   capacity?: PdfCapacityData;
@@ -179,8 +162,9 @@ export interface RawTabs {
 }
 
 // ─── helpers ───────────────────────────────────────────────────────────
-const PLAN_PALETTE = ['#1baf7a', '#6b7280', '#eda100', '#e34948', '#6366f1'];
-const REGION_PALETTE = ['#0C447C', '#1baf7a', '#eda100', '#e34948', '#6366f1', '#8b5cf6', '#06b6d4'];
+// Same colours the on-screen tabs use, so a chart looks the same in the preview and the PDF.
+const PLAN_COLORS = ['#6366f1', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6'];
+const SESSION_COLORS: Record<string, string> = { batting: '#6366f1', bowling: '#3b82f6', coaching: '#10b981' };
 const BAR_PALETTE = ['#0C447C', '#1baf7a', '#eda100', '#6366f1', '#e34948', '#8b5cf6', '#06b6d4'];
 
 const GREEN = '#1baf7a';
@@ -222,14 +206,15 @@ const fmtIsoDate = (iso: string): string => {
 
 const titleCase = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : s);
 
-// ─── header ────────────────────────────────────────────────────────────
-function buildHeader(
-  raw: RawTabs,
-  sections: SectionKey[],
-  req: ReportsRequest,
-  exportedBy: string,
-  scopeLabel: string
-): PdfHeaderData {
+// ─── filters / header ──────────────────────────────────────────────────
+export interface FilterSummary {
+  periodLabel: string;
+  dateRange: string;
+  options: string[];
+}
+
+/** What the export was pulled with — shown in the builder's top bar and the PDF header. */
+export function describeFilters(raw: RawTabs, req: ReportsRequest): FilterSummary {
   // Every fetched tab carries the same resolved window in `meta` — read it from
   // whichever one we have, so the PDF states the real from–to dates even for
   // presets like "Last 30 days".
@@ -251,14 +236,26 @@ function buildHeader(
   const options: string[] = [];
   if (req.includeNonActive) options.push('Includes Draft / Staging / Suspended centres');
 
-  const single = sections.length === 1;
+  return { periodLabel, dateRange, options };
+}
+
+function buildHeader(
+  raw: RawTabs,
+  blocks: BlockId[],
+  req: ReportsRequest,
+  exportedBy: string,
+  scopeLabel: string
+): PdfHeaderData {
+  const filters = describeFilters(raw, req);
+  const sections = sectionsOf(blocks);
   return {
-    title: single ? `${SECTION_LABEL[sections[0]]} Report` : 'Reports',
+    title: sections.length === 1 ? `${SECTION_LABEL[sections[0]]} Report` : 'Reports',
     scope: scopeLabel,
-    periodLabel,
-    dateRange,
-    options,
-    sections: sections.map(sec => SECTION_LABEL[sec]),
+    ...filters,
+    sections: sections.map(sec => {
+      const n = blocks.filter(b => b.startsWith(`${sec}.`)).length;
+      return `${SECTION_LABEL[sec]} (${n})`;
+    }),
     exportedBy,
     // Date AND time (the old header only had the date).
     exportedAt: new Date().toLocaleString('en-US', {
@@ -274,6 +271,43 @@ function buildHeader(
   };
 }
 
+// ─── overview ──────────────────────────────────────────────────────────
+export function buildOverview(d: OverviewData): PdfOverviewData {
+  const st = d.stats;
+  return {
+    kpis: [
+      { label: 'Active Members', value: num(st.totalMembers), delta: st.membersTrendPct, sub: 'vs previous period' },
+      { label: 'Bookings', value: num(st.totalBookings), delta: st.bookingsTrendPct, sub: 'vs previous period' },
+      { label: 'Utilisation', value: pctText(st.utilisationPct), sub: 'slots filled' },
+      { label: 'No-show Rate', value: pctText(st.noshowPct), sub: 'of bookings' },
+    ],
+    growth: {
+      categories: d.membershipGrowth.map(g => g.month),
+      series: [
+        { label: 'New', color: '#6366f1' },
+        { label: 'Cancelled', color: '#ef4444' },
+      ],
+      values: d.membershipGrowth.map(g => [g.newMembers, g.cancelled]),
+    },
+    bookings: {
+      categories: d.centreBookings.map(c => c.centreId),
+      series: [{ label: 'Booking hrs', color: '#6366f1' }],
+      values: d.centreBookings.map(c => [c.bookingHrs]),
+      pointColors: d.centreBookings.map(c => c.color || '#6366f1'),
+    },
+    centreRows: d.centreSummary.map(c => [
+      { text: c.centreName, bold: true },
+      c.country ? c.country.toUpperCase() : '—',
+      num(c.members),
+      num(c.active),
+      num(c.bookingHrs),
+      { text: pctText(c.utilisationPct), color: utilColor(c.utilisationPct), bold: true },
+      { text: pctText(c.noshowPct), color: noshowColor(c.noshowPct), bold: true },
+      titleCase(c.status || '—'),
+    ]),
+  };
+}
+
 // ─── membership ────────────────────────────────────────────────────────
 const badgeForPlan = (label: string): PdfBadge => {
   const l = label.toLowerCase();
@@ -283,10 +317,8 @@ const badgeForPlan = (label: string): PdfBadge => {
   return { label, color: RED };
 };
 
-function buildMembership(
-  overview: OverviewData | undefined,
-  membership: MembershipData | undefined
-): PdfMembershipData {
+/** Membership needs the Overview payload too (per-centre active / total counts live there). */
+export function buildMembership(overview: OverviewData | undefined, membership: MembershipData): PdfMembershipData {
   const summary = overview?.centreSummary ?? [];
   // True total (incl. inactive) comes from the per-centre `members` sum, not
   // `stats.totalMembers` — that field is the Overview KPI's headline number and
@@ -295,11 +327,9 @@ function buildMembership(
   const active = summary.reduce((s, c) => s + c.active, 0);
   const inactive = Math.max(0, total - active);
 
-  // Only Total Members has a genuine network-wide trend source today.
-  const membersTrendPct = overview?.stats.membersTrendPct ?? null;
-
-  const kpis: PdfStat[] = [
-    { label: 'Total Members', value: num(total), delta: membersTrendPct },
+  const summaryKpis: PdfStat[] = [
+    // Only Total Members has a genuine network-wide trend source today.
+    { label: 'Total Members', value: num(total), delta: overview?.stats.membersTrendPct ?? null },
     { label: 'Active', value: num(active) },
     { label: 'Inactive', value: num(inactive) },
   ];
@@ -309,21 +339,8 @@ function buildMembership(
     { key: 'inactive', label: 'Inactive', count: inactive, pct: pctOf(inactive, total) },
   ];
 
-  const plans: PdfPlan[] = (membership?.planCards ?? []).map((p, i) => ({
-    name: p.planName,
-    count: p.count,
-    pct: p.percentageOfTotal,
-    color: PLAN_PALETTE[i % PLAN_PALETTE.length],
-  }));
-
-  const regions: PdfRegion[] = summary.map((c, i) => ({
-    name: c.centreName,
-    count: c.members,
-    color: REGION_PALETTE[i % REGION_PALETTE.length],
-  }));
-
   const planByCentre: Record<string, Record<string, number>> = {};
-  (membership?.centreBreakdown ?? []).forEach(b => {
+  membership.centreBreakdown.forEach(b => {
     const m = planByCentre[b.centreId] || (planByCentre[b.centreId] = {});
     m.Premium = (m.Premium || 0) + b.premium;
     m.Standard = (m.Standard || 0) + b.standard;
@@ -361,10 +378,26 @@ function buildMembership(
   const lowNames = byRate.filter(c => c.activeRate < 60).map(c => `${c.name} (${c.activeRate}%)`);
 
   return {
-    kpis,
+    planCards: membership.planCards.map(p => ({
+      label: p.planName,
+      value: num(p.count),
+      delta: p.growthPct,
+      sub: `${p.percentageOfTotal}% of total`,
+    })),
+    plans: membership.donutData.plans.map((p, i) => ({
+      name: p.planName,
+      count: p.count,
+      pct: p.pct,
+      color: PLAN_COLORS[i % PLAN_COLORS.length],
+    })),
+    planTotal: membership.donutData.total,
+    planBreakdown: {
+      categories: membership.centreBreakdown.map(c => c.centreId),
+      series: membership.planSeries.map(p => ({ label: p.label, color: p.color })),
+      values: membership.centreBreakdown.map(c => membership.planSeries.map(p => Number(c[p.key]) || 0)),
+    },
+    summaryKpis,
     statuses,
-    plans,
-    regions,
     centres,
     insights: {
       top: topNames.length
@@ -377,37 +410,8 @@ function buildMembership(
   };
 }
 
-// ─── overview ──────────────────────────────────────────────────────────
-function buildOverview(d: OverviewData): PdfOverviewData {
-  const st = d.stats;
-  return {
-    kpis: [
-      { label: 'Active Members', value: num(st.totalMembers), delta: st.membersTrendPct, sub: 'vs previous period' },
-      { label: 'Bookings', value: num(st.totalBookings), delta: st.bookingsTrendPct, sub: 'vs previous period' },
-      { label: 'Utilisation', value: pctText(st.utilisationPct), sub: 'slots filled' },
-      { label: 'No-show Rate', value: pctText(st.noshowPct), sub: 'of bookings' },
-    ],
-    centreRows: d.centreSummary.map(c => [
-      { text: c.centreName, bold: true },
-      c.country ? c.country.toUpperCase() : '—',
-      num(c.members),
-      num(c.active),
-      num(c.bookingHrs),
-      { text: pctText(c.utilisationPct), color: utilColor(c.utilisationPct), bold: true },
-      { text: pctText(c.noshowPct), color: noshowColor(c.noshowPct), bold: true },
-      titleCase(c.status || '—'),
-    ]),
-    growthRows: d.membershipGrowth.map(g => [
-      g.month,
-      num(g.newMembers),
-      num(g.cancelled),
-      { text: `${g.newMembers - g.cancelled > 0 ? '+' : ''}${g.newMembers - g.cancelled}`, bold: true },
-    ]),
-  };
-}
-
 // ─── utilisation ───────────────────────────────────────────────────────
-function buildUtilisation(d: UtilisationData): PdfUtilisationData {
+export function buildUtilisation(d: UtilisationData): PdfUtilisationData {
   const st = d.stats;
   return {
     kpis: [
@@ -429,19 +433,22 @@ function buildUtilisation(d: UtilisationData): PdfUtilisationData {
       // Null (not configured) is an empty bar with a "—" label, never "0%".
       value: pctText(c.utilPct),
       pct: clampPct(c.utilPct),
-      color: utilColor(c.utilPct),
+      color: c.color || utilColor(c.utilPct),
     })),
-    usageRows: d.capacityUsage.map(c => [
-      { text: c.centreName, bold: true },
-      num(c.capacity),
-      num(c.active),
-      num(c.noShows),
-    ]),
+    usage: {
+      categories: d.capacityUsage.map(c => c.centreId),
+      series: [
+        { label: 'Capacity', color: '#c7d2fe' },
+        { label: 'Active', color: '#6366f1' },
+        { label: 'No-shows', color: '#ef4444' },
+      ],
+      values: d.capacityUsage.map(c => [c.capacity, c.active, c.noShows]),
+    },
   };
 }
 
 // ─── sessions ──────────────────────────────────────────────────────────
-function buildSessions(d: SessionsData): PdfSessionsData {
+export function buildSessions(d: SessionsData): PdfSessionsData {
   const st = d.stats;
   return {
     kpis: [
@@ -450,15 +457,23 @@ function buildSessions(d: SessionsData): PdfSessionsData {
       { label: 'Bowling Sessions', value: pctText(st.bowlingPct), sub: 'of sessions' },
       { label: 'Coaching Sessions', value: pctText(st.coachingPct), sub: 'of sessions' },
     ],
-    distribution: d.donutData.map((s, i) => ({
-      label: s.type,
-      value: `${num(s.count)} · ${s.pct}%`,
-      pct: clampPct(s.pct),
-      color: BAR_PALETTE[i % BAR_PALETTE.length],
+    distribution: d.donutData.map(s => ({
+      name: s.type.charAt(0).toUpperCase() + s.type.slice(1),
+      count: s.count,
+      pct: s.pct,
+      color: SESSION_COLORS[s.type] || '#6366f1',
     })),
+    distributionTotal: st.totalSessions,
+    hours: {
+      categories: d.centreBarData.map(c => c.centreId),
+      series: [
+        { label: 'Batting', color: '#6366f1' },
+        { label: 'Bowling', color: '#3b82f6' },
+      ],
+      values: d.centreBarData.map(c => [c.battingHrs, c.bowlingHrs]),
+    },
     centreRows: d.centreTable.map(c => [
       { text: c.centreName, bold: true },
-      c.country ? c.country.toUpperCase() : '—',
       { text: num(c.total), bold: true },
       num(c.batting),
       num(c.bowling),
@@ -470,7 +485,7 @@ function buildSessions(d: SessionsData): PdfSessionsData {
 }
 
 // ─── capacity ──────────────────────────────────────────────────────────
-function buildCapacity(d: CapacityData): PdfCapacityData {
+export function buildCapacity(d: CapacityData): PdfCapacityData {
   const st = d.stats;
 
   // Same aggregation the on-screen tab uses for "All Types": one row per label
@@ -488,7 +503,8 @@ function buildCapacity(d: CapacityData): PdfCapacityData {
     kpis: [
       { label: 'Total Slots', value: num(st.totalSlots), sub: 'in period' },
       { label: 'Filled Slots', value: num(st.filledSlots), sub: 'booked' },
-      { label: 'Unallocated Buffer', value: pctText(st.bufferPct), sub: 'slots not booked' },
+      // Same figure the on-screen card shows: slots not booked.
+      { label: 'Unallocated Buffer', value: num(Math.max(0, st.totalSlots - st.filledSlots)), sub: 'slots not booked' },
       { label: 'Waitlist Total', value: num(st.waitlistTotal), sub: 'across plans' },
     ],
     centreRows: d.centreCapacity.map(c => [
@@ -496,8 +512,10 @@ function buildCapacity(d: CapacityData): PdfCapacityData {
       num(c.members),
       // Capacity not configured: show it as such, never 0 / 0%.
       c.pct === null ? { text: 'Not set', color: GRAY } : num(c.totalCapacity),
-      c.pct === null ? { text: '—', color: GRAY } : { text: `${c.pct}%`, color: utilColor(c.pct), bold: true },
-      c.plans.length ? c.plans.map(p => `${p.planName} ${p.used}/${p.max}`).join('  ·  ') : '—',
+      c.pct === null
+        ? { text: '—', color: GRAY }
+        : { text: `${Math.round(c.pct)}%`, color: capacityColor(c.pct), bold: true },
+      c.plans.length ? c.plans.map(p => `${p.planName} ${p.used}`).join('  ·  ') : '—',
     ]),
     planBars: d.planFillRates.map((p, i) => ({
       label: p.planName,
@@ -514,25 +532,25 @@ function buildCapacity(d: CapacityData): PdfCapacityData {
   };
 }
 
+// Capacity fill: over 85% (incl. over-capacity) is red, 65–85% amber — same bands as the on-screen rings.
+const capacityColor = (n: number) => (n > 85 ? RED : n > 65 ? AMBER : GREEN);
+
 // ─── bundle ────────────────────────────────────────────────────────────
-/** Build the full export model for the chosen sections. `raw` must hold every tab
- * returned by `requiredTabs(sections)`. */
+/** Build the export model for the chosen blocks (already in the admin's order).
+ * `raw` must hold the tab for every section that has a chosen block. */
 export function buildPdfBundle(
   raw: RawTabs,
-  selected: SectionKey[],
+  blocks: BlockId[],
   req: ReportsRequest,
   exportedBy: string,
   scopeLabel: string
 ): PdfBundle {
-  const sections = SECTION_ORDER.filter(sec => selected.includes(sec));
-  const bundle: PdfBundle = {
-    header: buildHeader(raw, sections, req, exportedBy, scopeLabel),
-    sections,
-  };
-  if (sections.includes('overview') && raw.overview) bundle.overview = buildOverview(raw.overview);
-  if (sections.includes('membership')) bundle.membership = buildMembership(raw.overview, raw.membership);
-  if (sections.includes('utilisation') && raw.utilisation) bundle.utilisation = buildUtilisation(raw.utilisation);
-  if (sections.includes('sessions') && raw.sessions) bundle.sessions = buildSessions(raw.sessions);
-  if (sections.includes('capacity') && raw.capacity) bundle.capacity = buildCapacity(raw.capacity);
+  const sections = new Set<SectionKey>(sectionsOf(blocks));
+  const bundle: PdfBundle = { header: buildHeader(raw, blocks, req, exportedBy, scopeLabel), blocks };
+  if (sections.has('overview') && raw.overview) bundle.overview = buildOverview(raw.overview);
+  if (sections.has('membership') && raw.membership) bundle.membership = buildMembership(raw.overview, raw.membership);
+  if (sections.has('utilisation') && raw.utilisation) bundle.utilisation = buildUtilisation(raw.utilisation);
+  if (sections.has('sessions') && raw.sessions) bundle.sessions = buildSessions(raw.sessions);
+  if (sections.has('capacity') && raw.capacity) bundle.capacity = buildCapacity(raw.capacity);
   return bundle;
 }

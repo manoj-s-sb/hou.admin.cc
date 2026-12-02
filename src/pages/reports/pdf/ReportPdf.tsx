@@ -2,51 +2,34 @@ import React from 'react';
 
 import { Document } from '@react-pdf/renderer';
 
-import CapacityReportPdf from './CapacityReportPdf';
-import MembershipReportPdf from './MembershipReportPdf';
-import OverviewReportPdf from './OverviewReportPdf';
-import SessionsReportPdf from './SessionsReportPdf';
-import UtilisationReportPdf from './UtilisationReportPdf';
+import { BLOCK_BY_ID, SECTION_LABEL, type SectionKey } from './blocks';
+import { renderBlock } from './pdfBlocks';
+import { ReportPage, SectionBanner } from './pdfShared';
 
 import type { PdfBundle } from './reportPdfData';
 
-/** One PDF made of whichever sections were picked, in a fixed order. The first
- * section's page carries the full header (who / when / filters / date range). */
+/** One PDF made of the chosen blocks, in the order the admin arranged them. The header
+ * (who / when / filters / date range) is printed once; a section heading appears
+ * whenever the blocks move on to a different report section. */
 const ReportPdf: React.FC<{ bundle: PdfBundle }> = ({ bundle }) => {
-  const { header, sections } = bundle;
+  const { header, blocks } = bundle;
+
+  const content: React.ReactNode[] = [];
+  let prevSection: SectionKey | null = null;
+  blocks.forEach(id => {
+    const node = renderBlock(id, bundle);
+    if (!node) return;
+    const { section } = BLOCK_BY_ID[id];
+    if (section !== prevSection) {
+      content.push(<SectionBanner key={`banner-${id}`} title={SECTION_LABEL[section]} />);
+      prevSection = section;
+    }
+    content.push(node);
+  });
+
   return (
     <Document author={header.exportedBy} subject={`${header.scope} · ${header.periodLabel}`} title={header.title}>
-      {sections.map((key, i) => {
-        const first = i === 0;
-        switch (key) {
-          case 'overview':
-            return (
-              bundle.overview && <OverviewReportPdf key={key} data={bundle.overview} first={first} header={header} />
-            );
-          case 'membership':
-            return (
-              bundle.membership && (
-                <MembershipReportPdf key={key} data={bundle.membership} first={first} header={header} />
-              )
-            );
-          case 'utilisation':
-            return (
-              bundle.utilisation && (
-                <UtilisationReportPdf key={key} data={bundle.utilisation} first={first} header={header} />
-              )
-            );
-          case 'sessions':
-            return (
-              bundle.sessions && <SessionsReportPdf key={key} data={bundle.sessions} first={first} header={header} />
-            );
-          case 'capacity':
-            return (
-              bundle.capacity && <CapacityReportPdf key={key} data={bundle.capacity} first={first} header={header} />
-            );
-          default:
-            return null;
-        }
-      })}
+      <ReportPage header={header}>{content}</ReportPage>
     </Document>
   );
 };
