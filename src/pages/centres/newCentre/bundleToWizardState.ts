@@ -8,12 +8,15 @@
  * the bundle is the source of truth for everything else.
  */
 import { COUNTRY_ISO3_TO_CODE, DAYS } from '../constants';
+import { annualOverrideOf, gapHoursByPlanOf, gymDiscountPctOf, gymModelOf, isGymProduct } from '../gymProduct';
+import { hourlyPriceOf } from '../roomProduct';
 
 import { makeAdditionalFacility } from './AdditionalFacilitiesStep';
 
 import type {
   AdditionalFacility,
   AdditionalFacilityType,
+  ApiGymPricing,
   ApiMembership,
   ApiProduct,
   CentreBundle,
@@ -62,6 +65,8 @@ const facilityTypeFromCode = (code: string): AdditionalFacilityType => {
  * direction. Note products are CREATE-ONLY on save (see facility_models.py), so re-saving
  * an unchanged facility here never overwrites its real DB values.
  */
+const gymPricingOf = (p: ApiProduct): ApiGymPricing => (p.pricing ?? {}) as ApiGymPricing;
+
 const productsToAdditional = (products: ApiProduct[] | undefined): AdditionalFacility[] => {
   const out: AdditionalFacility[] = [];
   (products ?? []).forEach((p, i) => {
@@ -72,7 +77,7 @@ const productsToAdditional = (products: ApiProduct[] | undefined): AdditionalFac
 
     const images = (p.images ?? []).map(img => ({ blobName: img.blobName, previewUrl: img.url }));
 
-    if (p.bookingModel === 'membership_addon') {
+    if (isGymProduct(p)) {
       // Membership add-on shape (addonPricing/freeTrial/ageRules/pinRules) —
       // distinct from the pay-per-slot mapping below. See buildProducts in
       // buildCreatePayload.ts for the forward direction.
@@ -82,7 +87,8 @@ const productsToAdditional = (products: ApiProduct[] | undefined): AdditionalFac
         description: p.description ?? base.description,
         images,
         bookingModel: 'membership_addon',
-        annualDiscountPct: hasVal(p.annualDiscountPct) ? num(p.annualDiscountPct) : base.annualDiscountPct,
+        annualDiscountPct: hasVal(gymDiscountPctOf(p)) ? num(gymDiscountPctOf(p)) : base.annualDiscountPct,
+        gymModel: gymModelOf(p),
         openTime: p.openTime ?? base.openTime,
         closeTime: p.closeTime ?? base.closeTime,
         fortnightlyPrice: hasVal(
@@ -90,9 +96,30 @@ const productsToAdditional = (products: ApiProduct[] | undefined): AdditionalFac
         )
           ? num((p.pricing as { individual?: { fortnightly?: number } } | undefined)?.individual?.fortnightly)
           : base.fortnightlyPrice,
+        // No override flag is stored any more: a saved annual price that differs from the
+        // calculated one is an admin-typed override (legacy docs still carry the flag).
         annualPrice: hasVal(p.addonPricing?.annualPriceOverride)
           ? num(p.addonPricing?.annualPriceOverride)
-          : base.annualPrice,
+          : (annualOverrideOf(
+              gymPricingOf(p).individual?.fortnightly,
+              gymDiscountPctOf(p),
+              gymPricingOf(p).individual?.annual
+            ) ?? base.annualPrice),
+        bundledFortnightlyPrice: hasVal(gymPricingOf(p).bundled?.fortnightly)
+          ? num(gymPricingOf(p).bundled?.fortnightly)
+          : base.bundledFortnightlyPrice,
+        bundledAnnualPrice:
+          annualOverrideOf(
+            gymPricingOf(p).bundled?.fortnightly,
+            gymDiscountPctOf(p),
+            gymPricingOf(p).bundled?.annual
+          ) ?? base.bundledAnnualPrice,
+        bundledMinMembers: hasVal(gymPricingOf(p).bundled?.minMembers)
+          ? num(gymPricingOf(p).bundled?.minMembers)
+          : base.bundledMinMembers,
+        bundledMaxMembers: hasVal(gymPricingOf(p).bundled?.maxMembers)
+          ? num(gymPricingOf(p).bundled?.maxMembers)
+          : base.bundledMaxMembers,
         slotDuration: hasVal(p.sessionRules?.durationMinutes)
           ? `${p.sessionRules?.durationMinutes} minutes`
           : base.slotDuration,
@@ -102,7 +129,9 @@ const productsToAdditional = (products: ApiProduct[] | undefined): AdditionalFac
         maxMembersPerSlot: hasVal(p.sessionRules?.slotCapacity)
           ? num(p.sessionRules?.slotCapacity)
           : base.maxMembersPerSlot,
-        gapHoursByPlan: p.sessionRules?.bookingFrequency ?? base.gapHoursByPlan,
+        gapHoursByPlan: p.sessionRules?.bookingFrequency
+          ? gapHoursByPlanOf(p.sessionRules.bookingFrequency)
+          : base.gapHoursByPlan,
         advanceBookingDays: hasVal(p.sessionRules?.advanceBookingDays)
           ? num(p.sessionRules?.advanceBookingDays)
           : base.advanceBookingDays,
@@ -143,7 +172,17 @@ const productsToAdditional = (products: ApiProduct[] | undefined): AdditionalFac
     // Pay-per-slot is hourly on every stored doc now (pricing.perHour, a member
     // picks any whole hour count in sessionRules.minHours..maxHours) — and
     // accessControl is the SAME per-door map shape addon facilities use.
-    const hourlyPricing = p.pricing as { perHour?: number } | undefined;
+    // The hourly price is in slotPricing.default.price (older rooms: pricing.perHour).
+    const hourlyPrice = hourlyPriceOf(p);
+    const bookingLimits = {
+      sessionDurationMinutes: hasVal(p.sessionRules?.durationMinutes)
+        ? num(p.sessionRules?.durationMinutes)
+        : undefined,
+      maxActiveBookings: hasVal(p.sessionRules?.maxActiveBookings) ? num(p.sessionRules?.maxActiveBookings) : undefined,
+      editCancelCutoffMinutes: hasVal(p.sessionRules?.editCancelCutoffMinutes)
+        ? num(p.sessionRules?.editCancelCutoffMinutes)
+        : undefined,
+    };
     const access = p.accessControl as Record<string, { preAccessTime?: number }> | undefined;
     const doorPinBefore = hasVal(access?.[p.code ?? '']?.preAccessTime)
       ? num(access?.[p.code ?? '']?.preAccessTime)
@@ -162,7 +201,8 @@ const productsToAdditional = (products: ApiProduct[] | undefined): AdditionalFac
         description: p.description ?? base.description,
         images,
         bookingModel: 'pay_per_slot',
-        chargePerHour: hasVal(hourlyPricing?.perHour) ? num(hourlyPricing?.perHour) : base.chargePerHour,
+        chargePerHour: hasVal(hourlyPrice) ? num(hourlyPrice) : base.chargePerHour,
+        ...bookingLimits,
         psUnits: hasVal(p.totalCapacity) ? num(p.totalCapacity) : base.psUnits,
         minSession: hasVal(p.sessionRules?.minHours)
           ? `${num(p.sessionRules?.minHours) * 60} minutes`
@@ -183,11 +223,11 @@ const productsToAdditional = (products: ApiProduct[] | undefined): AdditionalFac
       description: p.description ?? base.description,
       images,
       bookingModel: 'pay_per_slot',
-      fortnightlyPrice: hasVal(hourlyPricing?.perHour) ? num(hourlyPricing?.perHour) : base.fortnightlyPrice,
+      fortnightlyPrice: hasVal(hourlyPrice) ? num(hourlyPrice) : base.fortnightlyPrice,
+      ...bookingLimits,
       guestSessionPrice: hasVal(p.guestPolicy?.additionalGuestPrice)
         ? num(p.guestPolicy?.additionalGuestPrice)
         : base.guestSessionPrice,
-      freeGuestVisits: hasVal(p.freeGuestVisits) ? num(p.freeGuestVisits) : base.freeGuestVisits,
       totalCapacity: hasVal(p.totalCapacity) ? num(p.totalCapacity) : base.totalCapacity,
       concurrentCapacity: hasVal(p.sessionRules?.slotCapacity)
         ? num(p.sessionRules?.slotCapacity)

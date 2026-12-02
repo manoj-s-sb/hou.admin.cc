@@ -297,10 +297,20 @@ const buildProducts = (state: WizardState): ApiProductInput[] => {
           openTime: f.openTime,
           closeTime: f.closeTime,
           isAddon: true,
+          // Request-only signal that this is a gym / membership add-on — the backend does not
+          // store it (a stored gym is recognised by subType: "gym").
           bookingModel: 'membership_addon',
+          model: f.gymModel ?? 'individual',
           addonPricing: {
             fortnightlyPrice: f.fortnightlyPrice,
             annualPrice: f.annualPrice,
+            // Only used when the model is "bundled" or "both".
+            bundled: {
+              fortnightlyPrice: f.bundledFortnightlyPrice,
+              annualPrice: f.bundledAnnualPrice ?? null,
+              minMembers: f.bundledMinMembers,
+              maxMembers: f.bundledMaxMembers,
+            },
           },
           sessionRules: {
             durationMinutes: parseInt(f.slotDuration, 10) || 60,
@@ -356,6 +366,9 @@ const buildProducts = (state: WizardState): ApiProductInput[] => {
           sessionRules: {
             minHours: toHours(f.minSession) ?? 1,
             maxHours: toHours(f.maxSession) ?? 2,
+            durationMinutes: f.sessionDurationMinutes,
+            maxActiveBookings: f.maxActiveBookings,
+            editCancelCutoffMinutes: f.editCancelCutoffMinutes,
           },
           guestPolicy: {
             maxGuestsPerSlot: f.psUnits,
@@ -364,7 +377,6 @@ const buildProducts = (state: WizardState): ApiProductInput[] => {
           doorPin: { beforeMinutes: f.doorPinBefore ?? 15 },
           facilityPin: { beforeMinutes: f.roomFacilityPinBefore ?? 15 },
           totalCapacity: f.psUnits,
-          freeGuestVisits: f.freeGuestVisits,
         };
       }
       // podcast / meeting / custom-pay-per-slot — hourly pricing: a member
@@ -384,6 +396,9 @@ const buildProducts = (state: WizardState): ApiProductInput[] => {
           maxHours: f.maxBookableHours ?? 2,
           maxBookingsPerDay: f.maxBookingsPerDay,
           advanceBookingDays: f.advanceBookingDays,
+          durationMinutes: f.sessionDurationMinutes,
+          maxActiveBookings: f.maxActiveBookings,
+          editCancelCutoffMinutes: f.editCancelCutoffMinutes,
         },
         guestPolicy: {
           additionalGuestPrice: f.guestSessionPrice,
@@ -393,7 +408,6 @@ const buildProducts = (state: WizardState): ApiProductInput[] => {
         totalCapacity: f.totalCapacity,
         concurrentCapacity: f.concurrentCapacity,
         seatingCapacity: f.seatingCapacity,
-        freeGuestVisits: f.freeGuestVisits,
       };
     });
 };

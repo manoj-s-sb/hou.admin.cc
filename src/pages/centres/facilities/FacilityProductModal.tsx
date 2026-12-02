@@ -7,10 +7,19 @@ import NumberInput from '../../../components/NumberInput';
 import { updateCentreFacilities, uploadProductImage } from '../../../store/centres/api';
 import { AppDispatch } from '../../../store/store';
 import { currencySymbolFor } from '../constants';
+import {
+  GYM_MODEL_OPTIONS,
+  annualOverrideOf,
+  gapHoursByPlanOf,
+  gymDiscountPctOf,
+  gymModelOf,
+  isGymProduct,
+} from '../gymProduct';
+import { hourlyPriceOf } from '../roomProduct';
 
 import { featureMetaFor } from './productMeta';
 
-import type { ApiMembership, ApiProduct } from '../../../store/centres/types';
+import type { ApiGymModel, ApiGymPricing, ApiMembership, ApiProduct } from '../../../store/centres/types';
 
 const STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: 'draft', label: 'Draft' },
@@ -353,6 +362,9 @@ const FacilityProductModal: React.FC<Props> = ({
   // any preset, e.g. an existing facility with a 75-minute session).
   const [durationCustomMode, setDurationCustomMode] = useState(false);
   const [maxBookingsPerDay, setMaxBookingsPerDay] = useState<number | null>(null);
+  // Pay-per-booking only: upcoming bookings one member may hold, and the edit/cancel cut-off.
+  const [maxActiveBookings, setMaxActiveBookings] = useState<number | null>(null);
+  const [editCancelCutoffMinutes, setEditCancelCutoffMinutes] = useState<number | null>(null);
   const [advanceBookingDays, setAdvanceBookingDays] = useState<number | null>(null);
   const [additionalGuestPrice, setAdditionalGuestPrice] = useState<number | null>(null);
   const [freeGuestVisits, setFreeGuestVisits] = useState<number | null>(null);
@@ -365,7 +377,12 @@ const FacilityProductModal: React.FC<Props> = ({
   const [openTime, setOpenTime] = useState('08:00');
   const [closeTime, setCloseTime] = useState('20:00');
 
-  // Gym — pricing.
+  // Gym — pricing. `gymModel` picks which price blocks exist: individual, bundled or both.
+  const [gymModel, setGymModel] = useState<ApiGymModel>('individual');
+  const [bundledFortnightlyPrice, setBundledFortnightlyPrice] = useState<number | null>(10);
+  const [bundledAnnualPrice, setBundledAnnualPrice] = useState<number | null>(null);
+  const [bundledMinMembers, setBundledMinMembers] = useState<number | null>(2);
+  const [bundledMaxMembers, setBundledMaxMembers] = useState<number | null>(4);
   const [gymFortnightlyPrice, setGymFortnightlyPrice] = useState<number | null>(19.95);
   // null = use the calculated annual price (fortnightly × 26 × discount); a
   // typed value overrides it, e.g. for a promotional annual price that doesn't
@@ -406,21 +423,28 @@ const FacilityProductModal: React.FC<Props> = ({
   const [tried, setTried] = useState(false);
 
   useEffect(() => {
-    const isGym = product?.bookingModel === 'membership_addon';
+    const isGym = isGymProduct(product);
     setFacilityType(isGym ? 'membership_addon' : 'pay_per_slot');
     setName(product?.name ?? '');
     setStatus(product?.status || 'active');
     setDescription(product?.description ?? '');
     setImages((product?.images ?? []).map(img => ({ blobName: img.blobName, previewUrl: img.url })));
     setImagesError(null);
-    setPricePerHour((product?.pricing as { perHour?: number } | undefined)?.perHour ?? null);
+    // The price lives in slotPricing.default.price (older rooms: pricing.perHour).
+    setPricePerHour(hourlyPriceOf(product));
     setMaxBookableHours(product?.sessionRules?.maxHours ?? 1);
-    setAnnualDiscountPct(product?.annualDiscountPct ?? null);
+    setAnnualDiscountPct(isGym ? gymDiscountPctOf(product) : (product?.annualDiscountPct ?? null));
     if (isGym) {
       const d = product?.sessionRules?.durationMinutes ?? 60;
       setDurationMinutes(d);
       setDurationCustomMode(!DURATION_OPTIONS.some(o => o.minutes === d));
+    } else {
+      // Pay-per-booking: a new room starts at 60; an existing room shows what it has (blank if none).
+      setDurationMinutes(product ? (product.sessionRules?.durationMinutes ?? null) : 60);
+      setDurationCustomMode(false);
     }
+    setMaxActiveBookings(product?.sessionRules?.maxActiveBookings ?? null);
+    setEditCancelCutoffMinutes(product?.sessionRules?.editCancelCutoffMinutes ?? null);
     if (!isGym) {
       // accessControl is the SAME per-door map shape as Gym's — this room's
       // own door keyed by its own code, the building's main door as "mainDoor".
@@ -437,10 +461,22 @@ const FacilityProductModal: React.FC<Props> = ({
     setOpenTime(product?.openTime ?? '08:00');
     setCloseTime(product?.closeTime ?? '20:00');
 
-    setGymFortnightlyPrice(
-      (product?.pricing as { individual?: { fortnightly?: number } } | undefined)?.individual?.fortnightly ?? 19.95
-    );
-    setAnnualPrice(product?.addonPricing?.annualPriceOverride ?? null);
+    {
+      const gymPricing = (product?.pricing ?? {}) as ApiGymPricing;
+      const discount = gymDiscountPctOf(product);
+      setGymModel(gymModelOf(product));
+      setGymFortnightlyPrice(gymPricing.individual?.fortnightly ?? 19.95);
+      // No override flag is stored any more: a saved annual price that differs from the
+      // calculated one is an admin-typed override (legacy docs still carry the flag).
+      setAnnualPrice(
+        product?.addonPricing?.annualPriceOverride ??
+          annualOverrideOf(gymPricing.individual?.fortnightly, discount, gymPricing.individual?.annual)
+      );
+      setBundledFortnightlyPrice(gymPricing.bundled?.fortnightly ?? 10);
+      setBundledAnnualPrice(annualOverrideOf(gymPricing.bundled?.fortnightly, discount, gymPricing.bundled?.annual));
+      setBundledMinMembers(gymPricing.bundled?.minMembers ?? 2);
+      setBundledMaxMembers(gymPricing.bundled?.maxMembers ?? 4);
+    }
     {
       const si = product?.sessionRules?.slotIncrementMinutes ?? 15;
       setSlotStartIntervalMinutes(si);
@@ -452,7 +488,7 @@ const FacilityProductModal: React.FC<Props> = ({
     // bookingModel so this is safe.
     setMaxMembersPerSlot(product?.sessionRules?.slotCapacity ?? 10);
     {
-      const saved = product?.sessionRules?.bookingFrequency ?? {};
+      const saved = gapHoursByPlanOf(product?.sessionRules?.bookingFrequency);
       setGapHoursByPlan(Object.fromEntries(plans.map(pl => [pl.code, saved[pl.code] ?? 8])));
     }
     setFreeTrialSlots((product?.freeTrial?.slotsPerMembershipLifetime as 0 | 1 | 2 | undefined) ?? 1);
@@ -477,6 +513,12 @@ const FacilityProductModal: React.FC<Props> = ({
     const pct = annualDiscountPct ?? 0;
     return base * (1 - pct / 100);
   }, [gymFortnightlyPrice, annualDiscountPct]);
+  const annualBundledGymPrice = useMemo(
+    () => (bundledFortnightlyPrice ?? 0) * 26 * (1 - (annualDiscountPct ?? 0) / 100),
+    [bundledFortnightlyPrice, annualDiscountPct]
+  );
+  const showIndividualPrice = gymModel !== 'bundled';
+  const showBundledPrice = gymModel !== 'individual';
 
   // Draft = "still being configured, not visible to members at all" — unlike
   // Active/Coming Soon/Inactive, saving as a draft skips every required-field
@@ -507,11 +549,18 @@ const FacilityProductModal: React.FC<Props> = ({
     const errs: Record<string, string> = { ...ageErrors };
     if (!name.trim()) errs.name = 'Facility name is required.';
     if (isDraft) return errs;
-    if (durationCustomMode && !(durationMinutes && durationMinutes > 0)) {
+    if (isGym && durationCustomMode && !(durationMinutes && durationMinutes > 0)) {
       errs.durationMinutes = 'Enter a custom duration in minutes.';
     }
     if (isGym) {
-      if (gymFortnightlyPrice === null) errs.gymFortnightlyPrice = 'Required.';
+      if (showIndividualPrice && gymFortnightlyPrice === null) errs.gymFortnightlyPrice = 'Required.';
+      if (showBundledPrice) {
+        if (bundledFortnightlyPrice === null) errs.bundledFortnightlyPrice = 'Required.';
+        if (bundledMinMembers === null || bundledMinMembers < 1) errs.bundledMinMembers = 'Required, at least 1.';
+        if (bundledMaxMembers === null || bundledMaxMembers < (bundledMinMembers ?? 1)) {
+          errs.bundledMaxMembers = 'Required, and not below the minimum.';
+        }
+      }
       if (maxMembersPerSlot === null) errs.maxMembersPerSlot = 'Required.';
       if (slotIntervalCustomMode && !(slotStartIntervalMinutes && slotStartIntervalMinutes > 0)) {
         errs.slotStartIntervalMinutes = 'Enter a custom interval in minutes.';
@@ -528,6 +577,11 @@ const FacilityProductModal: React.FC<Props> = ({
     durationMinutes,
     isGym,
     gymFortnightlyPrice,
+    showIndividualPrice,
+    showBundledPrice,
+    bundledFortnightlyPrice,
+    bundledMinMembers,
+    bundledMaxMembers,
     maxMembersPerSlot,
     slotIntervalCustomMode,
     slotStartIntervalMinutes,
@@ -572,7 +626,10 @@ const FacilityProductModal: React.FC<Props> = ({
     const gymBookingFrequency = Object.fromEntries(plans.map(pl => [pl.code, gapHoursByPlan[pl.code] ?? 0]));
 
     const gymFields = {
+      // Request-only signal — the backend stores neither this nor addonPricing; a stored
+      // gym is recognised by subType: "gym".
       bookingModel: 'membership_addon' as const,
+      model: gymModel,
       annualDiscountPct: annualDiscountPct ?? undefined,
       additionalGuestPrice: additionalGuestPrice ?? undefined,
       freeGuestVisits: freeGuestVisits ?? undefined,
@@ -582,6 +639,13 @@ const FacilityProductModal: React.FC<Props> = ({
         // overridden — the backend trusts exactly what's sent here to tell
         // "no override" apart from "admin cleared a previous override".
         annualPrice,
+        // Only used when the model is "bundled" or "both".
+        bundled: {
+          fortnightlyPrice: bundledFortnightlyPrice ?? 0,
+          annualPrice: bundledAnnualPrice,
+          minMembers: bundledMinMembers ?? undefined,
+          maxMembers: bundledMaxMembers ?? undefined,
+        },
       },
       durationMinutes: durationMinutes ?? 60,
       slotStartIntervalMinutes,
@@ -615,7 +679,10 @@ const FacilityProductModal: React.FC<Props> = ({
       totalCapacity: totalCapacity ?? undefined,
       maxBookingsPerDay: maxBookingsPerDay ?? undefined,
       additionalGuestPrice: additionalGuestPrice ?? undefined,
-      freeGuestVisits: freeGuestVisits ?? undefined,
+      // Explicit null (not omitted) so clearing a box actually clears the saved value.
+      durationMinutes: durationMinutes ?? null,
+      maxActiveBookings: maxActiveBookings ?? null,
+      editCancelCutoffMinutes: editCancelCutoffMinutes ?? null,
       doorPinBeforeMinutes: doorPinBefore ?? 0,
       facilityPinBeforeMinutes: roomFacilityPinBefore ?? 0,
     };
@@ -642,6 +709,7 @@ const FacilityProductModal: React.FC<Props> = ({
                 freeGuestVisits: freeGuestVisits ?? undefined,
                 isAddon: true,
                 bookingModel: 'membership_addon',
+                model: gymModel,
                 addonPricing: gymFields.addonPricing,
                 sessionRules: {
                   durationMinutes: durationMinutes ?? 60,
@@ -681,11 +749,13 @@ const FacilityProductModal: React.FC<Props> = ({
                   maxHours: maxBookableHours ?? 1,
                   maxBookingsPerDay: maxBookingsPerDay ?? undefined,
                   advanceBookingDays: advanceBookingDays ?? undefined,
+                  durationMinutes: durationMinutes ?? undefined,
+                  maxActiveBookings: maxActiveBookings ?? undefined,
+                  editCancelCutoffMinutes: editCancelCutoffMinutes ?? undefined,
                 },
                 guestPolicy: {
                   additionalGuestPrice: additionalGuestPrice ?? undefined,
                 },
-                freeGuestVisits: freeGuestVisits ?? undefined,
                 doorPin: { beforeMinutes: doorPinBefore ?? 0 },
                 facilityPin: { beforeMinutes: roomFacilityPinBefore ?? 0 },
                 totalCapacity: totalCapacity ?? undefined,
@@ -801,6 +871,22 @@ const FacilityProductModal: React.FC<Props> = ({
             {isEdit && <span className={HELPER_TEXT}>Facility type can&apos;t be changed after creation.</span>}
           </label>
 
+          {isGym && (
+            <label className="flex flex-col gap-1" style={{ marginBottom: 12 }}>
+              <span className={FIELD_LABEL}>Model</span>
+              <select className={FF_INPUT} value={gymModel} onChange={e => setGymModel(e.target.value as ApiGymModel)}>
+                {GYM_MODEL_OPTIONS.map(o => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              <span className={HELPER_TEXT}>
+                Individual = one member&apos;s price · Bundled = a group price · Both = offer both.
+              </span>
+            </label>
+          )}
+
           <label className="flex flex-col gap-1" style={{ marginBottom: 12 }}>
             <span className={FIELD_LABEL}>
               Display Name <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
@@ -870,7 +956,7 @@ const FacilityProductModal: React.FC<Props> = ({
                 <span className={HELPER_TEXT}>Charged per hour — a 3-hour booking costs 3 × this price.</span>
               </label>
             )}
-            {isGym && (
+            {isGym && showIndividualPrice && (
               <label className="flex flex-col gap-1">
                 <span className={FIELD_LABEL}>
                   Fortnightly gym add-on price ({symbol}){' '}
@@ -886,7 +972,7 @@ const FacilityProductModal: React.FC<Props> = ({
                 {showErr('gymFortnightlyPrice')}
               </label>
             )}
-            {isGym && (
+            {isGym && showIndividualPrice && (
               <label className="flex flex-col gap-1">
                 <span className={FIELD_LABEL}>Annual price ({symbol})</span>
                 <NumberInput
@@ -901,6 +987,60 @@ const FacilityProductModal: React.FC<Props> = ({
                   Leave blank to use the calculated price ({money(annualGymPrice, symbol)}).
                 </span>
               </label>
+            )}
+            {isGym && showBundledPrice && (
+              <>
+                <label className="flex flex-col gap-1">
+                  <span className={FIELD_LABEL}>
+                    Fortnightly bundled price per member ({symbol}){' '}
+                    <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
+                  </span>
+                  <NumberInput
+                    className={FF_INPUT}
+                    min={0}
+                    step={0.01}
+                    value={bundledFortnightlyPrice}
+                    onValueChange={setBundledFortnightlyPrice}
+                  />
+                  {showErr('bundledFortnightlyPrice')}
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className={FIELD_LABEL}>Bundled annual price ({symbol})</span>
+                  <NumberInput
+                    className={FF_INPUT}
+                    min={0}
+                    placeholder={money(annualBundledGymPrice, symbol)}
+                    step={0.01}
+                    value={bundledAnnualPrice}
+                    onValueChange={setBundledAnnualPrice}
+                  />
+                  <span className={HELPER_TEXT}>
+                    Leave blank to use the calculated price ({money(annualBundledGymPrice, symbol)}).
+                  </span>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className={FIELD_LABEL}>Minimum members</span>
+                  <NumberInput
+                    className={FF_INPUT}
+                    min={1}
+                    step={1}
+                    value={bundledMinMembers}
+                    onValueChange={setBundledMinMembers}
+                  />
+                  {showErr('bundledMinMembers')}
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className={FIELD_LABEL}>Maximum members</span>
+                  <NumberInput
+                    className={FF_INPUT}
+                    min={1}
+                    step={1}
+                    value={bundledMaxMembers}
+                    onValueChange={setBundledMaxMembers}
+                  />
+                  {showErr('bundledMaxMembers')}
+                </label>
+              </>
             )}
             {isGym && (
               <label className="flex flex-col gap-1">
@@ -926,15 +1066,24 @@ const FacilityProductModal: React.FC<Props> = ({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 12 }}>
             {!isGym && (
               <label className="flex flex-col gap-1">
-                <span className={FIELD_LABEL}>Total booking hours</span>
+                <span className={FIELD_LABEL}>Max hours per booking</span>
                 <NumberInput
                   className={FF_INPUT}
                   min={1}
                   value={maxBookableHours}
                   onValueChange={setMaxBookableHours}
                 />
-                <span className={HELPER_TEXT}>A member picks any whole number of hours, from 1 up to this.</span>
+                <span className={HELPER_TEXT}>
+                  Longest single booking a member can make. They pick 1 hour up to this.
+                </span>
                 {showErr('maxBookableHours')}
+              </label>
+            )}
+            {!isGym && (
+              <label className="flex flex-col gap-1">
+                <span className={FIELD_LABEL}>Session duration (minutes)</span>
+                <NumberInput className={FF_INPUT} min={1} value={durationMinutes} onValueChange={setDurationMinutes} />
+                <span className={HELPER_TEXT}>Length of one booking slot, e.g. 60.</span>
               </label>
             )}
             {isGym && (
@@ -1039,11 +1188,13 @@ const FacilityProductModal: React.FC<Props> = ({
                 onValueChange={setAdditionalGuestPrice}
               />
             </label>
-            <label className="flex flex-col gap-1">
-              <span className={FIELD_LABEL}>{isGym ? 'Free guests per billing cycle' : 'Free guest visits'}</span>
-              <NumberInput className={FF_INPUT} min={0} value={freeGuestVisits} onValueChange={setFreeGuestVisits} />
-              {isGym && <span className={HELPER_TEXT}>Billing cycle is fortnightly.</span>}
-            </label>
+            {isGym && (
+              <label className="flex flex-col gap-1">
+                <span className={FIELD_LABEL}>Free guests per billing cycle</span>
+                <NumberInput className={FF_INPUT} min={0} value={freeGuestVisits} onValueChange={setFreeGuestVisits} />
+                <span className={HELPER_TEXT}>Billing cycle is fortnightly.</span>
+              </label>
+            )}
           </div>
           {isGym && (
             <label
@@ -1144,6 +1295,30 @@ const FacilityProductModal: React.FC<Props> = ({
                 onValueChange={setAdvanceBookingDays}
               />
             </label>
+            {!isGym && (
+              <label className="flex flex-col gap-1">
+                <span className={FIELD_LABEL}>Max active bookings per member</span>
+                <NumberInput
+                  className={FF_INPUT}
+                  min={0}
+                  value={maxActiveBookings}
+                  onValueChange={setMaxActiveBookings}
+                />
+                <span className={HELPER_TEXT}>Upcoming bookings one member can hold at once. Blank = no limit.</span>
+              </label>
+            )}
+            {!isGym && (
+              <label className="flex flex-col gap-1">
+                <span className={FIELD_LABEL}>Edit / cancel cut-off (minutes before start)</span>
+                <NumberInput
+                  className={FF_INPUT}
+                  min={0}
+                  value={editCancelCutoffMinutes}
+                  onValueChange={setEditCancelCutoffMinutes}
+                />
+                <span className={HELPER_TEXT}>Members can&apos;t edit or cancel inside this window. Blank = none.</span>
+              </label>
+            )}
           </div>
 
           {isGym && (

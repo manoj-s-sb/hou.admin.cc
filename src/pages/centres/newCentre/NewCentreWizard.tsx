@@ -662,7 +662,14 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
       case 2:
         return capacity > 0 && !foundationOverflow && toNum(s.battingLanes) >= 0;
       case 3:
-        return true; // optional
+        // Optional step — but an enabled gym / membership add-on needs a display name
+        // (the saved facility's name is what the admin types there).
+        return s.additionalFacilities.every(
+          f =>
+            !f.enabled ||
+            !(f.type === 'gym' || (f.type === 'custom' && f.bookingModel === 'membership_addon')) ||
+            f.name.trim() !== ''
+        );
       case 4:
         return capacity > 0 && s.plans.some(p => p.enabled) && !overAllocated && !hasInvalidPlanPricing;
       case 5:

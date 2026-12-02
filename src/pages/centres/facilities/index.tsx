@@ -6,12 +6,14 @@ import { getCentreDetails } from '../../../store/centres/api';
 import { AppDispatch, RootState } from '../../../store/store';
 import { has } from '../../../utils/format';
 import { centreCurrencyOf, DEFAULT_AMENITIES } from '../constants';
+import { GYM_MODEL_OPTIONS, gymDiscountPctOf, gymModelOf, isGymProduct } from '../gymProduct';
+import { hourlyCurrencyOf, hourlyPriceOf } from '../roomProduct';
 
 import AmenitiesEditModal from './AmenitiesEditModal';
 import FacilityProductModal from './FacilityProductModal';
 import { featureMetaFor } from './productMeta';
 
-import type { ApiProduct } from '../../../store/centres/types';
+import type { ApiGymPricing, ApiProduct } from '../../../store/centres/types';
 
 /** Products already surfaced via the Lanes section — skip them here to avoid double-listing. */
 const LANE_PRODUCT_CODES = new Set(['batting', 'bowling', 'hybrid', 'multipurpose']);
@@ -73,7 +75,7 @@ const val = (ok: boolean, text: string): string => (ok ? text : '—');
  * hour" while Meeting Room, missing that one field, showed no price line at
  * all instead of "Price per hour: —".
  *
- * The Gym is a membership add-on (bookingModel="membership_addon"), billed
+ * The Gym is a membership add-on (subType "gym"), billed
  * with the member's plan rather than paid per slot — it gets its own fixed
  * field list since "Price per hour" has no meaning for it; every OTHER
  * product (Podcast, Meeting Room, Yoga Room, Gaming, Custom, …) shares the
@@ -81,14 +83,21 @@ const val = (ok: boolean, text: string): string => (ok ? text : '—');
 const detailRows = (p: ApiProduct, centreCurrency: string): [string, string][] => {
   const hours = formatHoursRange(p.openTime, p.closeTime);
 
-  if (p.bookingModel === 'membership_addon') {
-    const gymPricing = p.pricing as { individual?: { fortnightly?: number; currency?: string } } | undefined;
-    const fortnightly = gymPricing?.individual?.fortnightly;
+  if (isGymProduct(p)) {
+    const gymPricing = (p.pricing ?? {}) as ApiGymPricing;
+    const fortnightly = gymPricing.individual?.fortnightly;
+    const bundledFortnightly = gymPricing.bundled?.fortnightly;
+    const discountPct = gymDiscountPctOf(p);
     const guestPrice = p.guestPolicy?.additionalGuestPrice;
     return [
+      ['Model', GYM_MODEL_OPTIONS.find(o => o.value === gymModelOf(p))?.label ?? '—'],
       [
         'Fortnightly price',
-        val(has(fortnightly), money(fortnightly, gymPricing?.individual?.currency || centreCurrency)),
+        val(has(fortnightly), money(fortnightly, gymPricing.individual?.currency || centreCurrency)),
+      ],
+      [
+        'Bundled price / member',
+        val(has(bundledFortnightly), money(bundledFortnightly, gymPricing.bundled?.currency || centreCurrency)),
       ],
       ['Max members / slot', val(has(p.sessionRules?.slotCapacity), `${p.sessionRules?.slotCapacity}`)],
       ['Session duration', val(has(p.sessionRules?.durationMinutes), `${p.sessionRules?.durationMinutes} min`)],
@@ -97,7 +106,7 @@ const detailRows = (p: ApiProduct, centreCurrency: string): [string, string][] =
         val(has(p.freeTrial?.slotsPerMembershipLifetime), `${p.freeTrial?.slotsPerMembershipLifetime}`),
       ],
       ['Minimum age', val(has(p.ageRules?.minAge), `${p.ageRules?.minAge}`)],
-      ['Annual discount', val(has(p.annualDiscountPct) && Number(p.annualDiscountPct) > 0, `${p.annualDiscountPct}%`)],
+      ['Annual discount', val(has(discountPct) && Number(discountPct) > 0, `${discountPct}%`)],
       ['Total capacity', val(has(p.totalCapacity), `${p.totalCapacity} members`)],
       ['Guest price', val(has(guestPrice) && Number(guestPrice) > 0, money(guestPrice, centreCurrency))],
       [
@@ -108,20 +117,25 @@ const detailRows = (p: ApiProduct, centreCurrency: string): [string, string][] =
     ];
   }
 
-  const pricing = p.pricing as { perHour?: number; currency?: string } | undefined;
+  const hourlyPrice = hourlyPriceOf(p);
   const extraGuestPrice = p.guestPolicy?.additionalGuestPrice;
   return [
-    ['Price per hour', val(has(pricing?.perHour), money(pricing?.perHour, pricing?.currency || centreCurrency))],
+    ['Price per hour', val(has(hourlyPrice), money(hourlyPrice ?? undefined, hourlyCurrencyOf(p, centreCurrency)))],
     ['Seating capacity', val(has(p.totalCapacity), `Up to ${p.totalCapacity} per room`)],
     ['Capacity per slot', val(has(p.sessionRules?.slotCapacity), `${p.sessionRules?.slotCapacity}`)],
+    ['Session duration', val(has(p.sessionRules?.durationMinutes), `${p.sessionRules?.durationMinutes} min`)],
     ['Max bookings / day', val(has(p.sessionRules?.maxBookingsPerDay), `${p.sessionRules?.maxBookingsPerDay}`)],
+    ['Max active bookings', val(has(p.sessionRules?.maxActiveBookings), `${p.sessionRules?.maxActiveBookings}`)],
     ['Advance booking', val(has(p.sessionRules?.advanceBookingDays), `${p.sessionRules?.advanceBookingDays} days`)],
+    [
+      'Edit / cancel cut-off',
+      val(has(p.sessionRules?.editCancelCutoffMinutes), `${p.sessionRules?.editCancelCutoffMinutes} min before`),
+    ],
     ['Max guests / slot', val(has(p.guestPolicy?.maxGuestsPerSlot), `${p.guestPolicy?.maxGuestsPerSlot}`)],
     [
       'Extra guest price',
       val(has(extraGuestPrice) && Number(extraGuestPrice) > 0, money(extraGuestPrice, centreCurrency)),
     ],
-    ['Free guest visits', val(has(p.freeGuestVisits), `${p.freeGuestVisits} / month`)],
     ['Operating hours', hours ?? '—'],
   ];
 };
