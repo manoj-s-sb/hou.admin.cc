@@ -138,6 +138,7 @@ const OverviewTab: React.FC<{ data: OverviewData }> = ({ data }) => {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <ChartCard subtitle="New vs cancelled, by month" title="Membership Growth">
           <BarChart
+            showValueLabels
             bars={[
               { key: 'newMembers', name: 'New', color: '#6366f1' },
               { key: 'cancelled', name: 'Cancelled', color: '#ef4444' },
