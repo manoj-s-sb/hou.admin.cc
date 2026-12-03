@@ -186,7 +186,7 @@ const PlansPricing: React.FC = () => {
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, margin: '14px 0 12px' }}>
                 <div>
-                  <div style={colLabel}>Fortnightly</div>
+                  <div style={colLabel}>Every 2 Weeks</div>
                   <div style={colValue}>{money(p.fortnightly, symbol)}</div>
                 </div>
                 <div>

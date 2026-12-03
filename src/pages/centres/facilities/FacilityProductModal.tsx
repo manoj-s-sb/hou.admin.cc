@@ -17,6 +17,7 @@ import {
 } from '../gymProduct';
 import { hourlyPriceOf } from '../roomProduct';
 
+import FacilityIcon from './FacilityIcon';
 import { featureMetaFor } from './productMeta';
 
 import type { ApiGymModel, ApiGymPricing, ApiMembership, ApiProduct } from '../../../store/centres/types';
@@ -825,7 +826,7 @@ const FacilityProductModal: React.FC<Props> = ({
                 flexShrink: 0,
               }}
             >
-              {meta.icon}
+              <FacilityIcon icon={meta.icon} size={28} />
             </div>
             <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--navy)' }}>
               {isEdit ? `Edit ${product?.name || 'Facility'}` : 'Add Bookable Facility'}
@@ -959,7 +960,7 @@ const FacilityProductModal: React.FC<Props> = ({
             {isGym && showIndividualPrice && (
               <label className="flex flex-col gap-1">
                 <span className={FIELD_LABEL}>
-                  Fortnightly gym add-on price ({symbol}){' '}
+                  Every 2 Weeks gym add-on price ({symbol}){' '}
                   <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
                 </span>
                 <NumberInput
@@ -992,7 +993,7 @@ const FacilityProductModal: React.FC<Props> = ({
               <>
                 <label className="flex flex-col gap-1">
                   <span className={FIELD_LABEL}>
-                    Fortnightly bundled price per member ({symbol}){' '}
+                    Every 2 Weeks bundled price per member ({symbol}){' '}
                     <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
                   </span>
                   <NumberInput
@@ -1192,7 +1193,7 @@ const FacilityProductModal: React.FC<Props> = ({
               <label className="flex flex-col gap-1">
                 <span className={FIELD_LABEL}>Free guests per billing cycle</span>
                 <NumberInput className={FF_INPUT} min={0} value={freeGuestVisits} onValueChange={setFreeGuestVisits} />
-                <span className={HELPER_TEXT}>Billing cycle is fortnightly.</span>
+                <span className={HELPER_TEXT}>Billing cycle is every 2 weeks.</span>
               </label>
             )}
           </div>

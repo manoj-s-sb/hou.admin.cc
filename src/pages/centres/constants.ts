@@ -377,7 +377,7 @@ export const OPS_MODULE_COPY: Record<string, { title: string; desc: string }> = 
     title: 'Tailgate Logs',
     desc: 'Video logs, unidentified entries and violation tracking for this centre.',
   },
-  maintenance: { title: 'Maintenance Tasks', desc: 'Lane and equipment maintenance tracking for this centre.' },
+  maintenance: { title: 'Maintenance / Tasks', desc: 'Lane and equipment maintenance tracking for this centre.' },
   tickets: { title: 'Tickets / Incidents', desc: 'Support tickets and incident reports raised for this centre.' },
 };
 

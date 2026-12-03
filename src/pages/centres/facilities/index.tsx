@@ -10,6 +10,7 @@ import { GYM_MODEL_OPTIONS, gymDiscountPctOf, gymModelOf, isGymProduct } from '.
 import { hourlyCurrencyOf, hourlyPriceOf } from '../roomProduct';
 
 import AmenitiesEditModal from './AmenitiesEditModal';
+import FacilityIcon, { BATTING_ICON, HYBRID_ICON } from './FacilityIcon';
 import FacilityProductModal from './FacilityProductModal';
 import { featureMetaFor } from './productMeta';
 
@@ -28,11 +29,11 @@ const statusMetaFor = (status: string): { label: string; color: string; bg: stri
   STATUS_META[status] ?? { label: status, color: '#6b7280', bg: '#f3f4f6', border: '#e5e7eb' };
 
 const LANE_META = [
-  { key: 'batting', label: 'Batting Lanes', icon: '🏏', color: '#21295A' },
+  { key: 'batting', label: 'Batting Lanes', icon: BATTING_ICON, color: '#21295A' },
   // Real lane documents store this as "hybrid" (see slots module's laneType), not
   // "multipurpose" — the New Centre wizard used a different value than the rest of
   // the app actually writes/expects, so real hybrid lanes were undercounted here.
-  { key: 'hybrid', label: 'Hybrid Lanes', icon: '🔄', color: '#d97706' },
+  { key: 'hybrid', label: 'Hybrid Lanes', icon: HYBRID_ICON, color: '#d97706' },
 ];
 
 const money = (amount?: number, currency?: string): string => {
@@ -92,7 +93,7 @@ const detailRows = (p: ApiProduct, centreCurrency: string): [string, string][] =
     return [
       ['Model', GYM_MODEL_OPTIONS.find(o => o.value === gymModelOf(p))?.label ?? '—'],
       [
-        'Fortnightly price',
+        'Every 2 Weeks price',
         val(has(fortnightly), money(fortnightly, gymPricing.individual?.currency || centreCurrency)),
       ],
       [
@@ -219,7 +220,7 @@ const Facilities: React.FC = () => {
                 flexShrink: 0,
               }}
             >
-              {l.icon}
+              <FacilityIcon icon={l.icon} size={32} />
             </div>
             <div>
               <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--navy)' }}>{laneCount(l.key)}</div>
@@ -326,7 +327,7 @@ const Facilities: React.FC = () => {
                       flexShrink: 0,
                     }}
                   >
-                    {meta.icon}
+                    <FacilityIcon icon={meta.icon} size={34} />
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--navy)' }}>{p.name || meta.label}</div>

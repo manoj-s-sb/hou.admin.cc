@@ -19,7 +19,7 @@ import type { MembershipPlan } from '../../store/memberships/types';
 type PlanTab = 'fortnightly' | 'annual' | 'booking' | 'guests';
 
 const TABS: { key: PlanTab; label: string }[] = [
-  { key: 'fortnightly', label: 'Fortnightly Plans' },
+  { key: 'fortnightly', label: 'Every 2 Weeks Plans' },
   { key: 'annual', label: 'Annual Plans' },
   { key: 'booking', label: 'Booking & Access' },
   { key: 'guests', label: 'Guest Charges' },
@@ -391,7 +391,7 @@ const FortnightlyTab: React.FC<{
         <PlanHead plans={plans} />
         <tbody>
           <tr>
-            <FeatureLabel>Fortnightly Price</FeatureLabel>
+            <FeatureLabel>Every 2 Weeks Price</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 <strong>{money(p.fortnightlyPrice, currency, rateOf(p.currency))}</strong>
@@ -415,7 +415,7 @@ const FortnightlyTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Slots per Fortnightly Cycle</FeatureLabel>
+            <FeatureLabel>Slots per Cycle (Every 2 Weeks)</FeatureLabel>
             {plans.map(p => (
               <SlotsCell key={p.id} plan={p} />
             ))}
@@ -546,7 +546,7 @@ const AnnualTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Equiv. per Fortnight</FeatureLabel>
+            <FeatureLabel>Equiv. per 2 Weeks</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)} style={{ color: 'var(--sub)', fontSize: 12 }}>
                 {p.offersAnnual ? `~${money(p.annualPrice / 26, currency, rateOf(p.currency))}` : '—'}
@@ -554,7 +554,7 @@ const AnnualTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Savings vs Fortnightly</FeatureLabel>
+            <FeatureLabel>Savings vs Every 2 Weeks</FeatureLabel>
             {plans.map(p => {
               const yearly = p.fortnightlyPrice * 26;
               const pct = p.offersAnnual && yearly > 0 ? Math.round((1 - p.annualPrice / yearly) * 100) : 0;
@@ -587,14 +587,14 @@ const AnnualTab: React.FC<{
 
     <div className="flex items-center gap-2 text-sm font-bold text-navy" style={{ marginBottom: 10 }}>
       <span className="h-[7px] w-[7px] rounded-full bg-cmx-blue" />
-      Slot Booking Limits (per fortnightly cycle — same as fortnightly plan)
+      Slot Booking Limits (per 2-week cycle — same as the Every 2 Weeks plan)
     </div>
     <div className="overflow-x-auto rounded-[10px] border border-cmx-border bg-white" style={{ marginBottom: 20 }}>
       <table className="w-full border-collapse text-[13px]">
         <PlanHead plans={plans} />
         <tbody>
           <tr>
-            <FeatureLabel>Slots per Fortnightly Cycle</FeatureLabel>
+            <FeatureLabel>Slots per Cycle (Every 2 Weeks)</FeatureLabel>
             {plans.map(p => (
               <SlotsCell key={p.id} plan={p} />
             ))}
@@ -691,12 +691,12 @@ const AnnualTab: React.FC<{
       </div>
       <div style={{ marginTop: 4 }}>
         Example — Premium annual member with 2 carried slots: effective limit = 7 + 2 ={' '}
-        <strong style={{ color: 'var(--navy)' }}>9 slots</strong> that fortnight (capped at 7 + 4 max = 11 absolute
+        <strong style={{ color: 'var(--navy)' }}>9 slots</strong> in those 2 weeks (capped at 7 + 4 max = 11 absolute
         max).
       </div>
       <div style={{ marginTop: 4 }}>
         Example — Standard annual with 1 carried: effective limit = 3 + 1 ={' '}
-        <strong style={{ color: 'var(--navy)' }}>4 slots</strong> that fortnight.
+        <strong style={{ color: 'var(--navy)' }}>4 slots</strong> in those 2 weeks.
       </div>
     </div>
   </div>
@@ -795,7 +795,7 @@ const humanizeKey = (key: string): string =>
         .replace(/([A-Z])/g, ' $1')
         .replace(/[_-]+/g, ' ')
         // Backend field is misspelled "Frothnightly" — show it correctly.
-        .replace(/frothnightly/i, 'fortnightly')
+        .replace(/frothnightly|fortnightly/i, 'every 2 weeks')
         .replace(/\bPct\b/i, '(%)')
         .replace(/^./, c => c.toUpperCase())
         .trim()
