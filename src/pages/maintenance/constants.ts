@@ -94,12 +94,12 @@ export const PRIORITIES: { value: TemplatePriority; label: string; dot: string; 
 
 export const priorityMeta = (p: TemplatePriority) => PRIORITIES.find(x => x.value === p) ?? PRIORITIES[1];
 
-/** Human-readable frequency label, e.g. "Weekly", "Bi-Weekly", "Quarterly". */
+/** Human-readable frequency label, e.g. "Weekly", "Every 2 Weeks", "Quarterly". */
 export const freqLabel = (freqN: number, freqUnit: FreqUnit): string => {
   if (freqUnit === 'day') return freqN === 1 ? 'Daily' : `Every ${freqN} Days`;
   if (freqUnit === 'week') {
     if (freqN === 1) return 'Weekly';
-    if (freqN === 2) return 'Bi-Weekly';
+    if (freqN === 2) return 'Every 2 Weeks';
     return `Every ${freqN} Weeks`;
   }
   if (freqUnit === 'month') {
@@ -158,7 +158,7 @@ export const CENTRE_BUCKETS: { key: CentreBucket; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'daily', label: 'Daily' },
   { key: 'weekly', label: 'Weekly' },
-  { key: 'biweekly', label: 'Bi-Weekly' },
+  { key: 'biweekly', label: 'Every 2 Weeks' },
   { key: 'monthly', label: 'Monthly' },
   { key: 'quarterly', label: 'Quarterly' },
   { key: 'halfyearly', label: 'Half-Yearly' },

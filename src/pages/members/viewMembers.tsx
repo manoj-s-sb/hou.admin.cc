@@ -34,6 +34,7 @@ import { getSingleMemberDetails } from '../../store/members/api';
 import { MemberDetailsResponse } from '../../store/members/types';
 import { AppDispatch, RootState } from '../../store/store';
 import { WalletTransactionListResponse } from '../../store/wallet/types';
+import { billingCycleLabel } from '../../utils/billingCycle';
 
 import AdminNotesSection from './components/AdminNotesSection';
 import SendEmailSection from './components/SendEmailSection';
@@ -353,7 +354,7 @@ const ViewMembers = () => {
               <div className="rounded-xl border border-[#cbcbcb] bg-[rgba(203,203,203,0.2)] p-3">
                 <p className="mb-1.5 text-xs font-medium uppercase text-[#6e6e6e]">Billing Cycle</p>
                 <p className="text-base font-semibold capitalize text-[#202020]">
-                  {memberDetails.subscription.billingCycle}
+                  {billingCycleLabel(memberDetails.subscription.billingCycle)}
                 </p>
               </div>
               <div className="rounded-xl border border-[#cbcbcb] bg-[rgba(203,203,203,0.2)] p-3">
@@ -377,7 +378,9 @@ const ViewMembers = () => {
               <div className="rounded-xl border border-[#3b8f3e] bg-[#ebf4eb] p-3">
                 <p className="mb-1.5 text-xs font-medium uppercase text-[#6e6e6e]">Pricing</p>
                 <p className="text-base font-semibold text-[#3b8f3e]">$ {memberDetails.pricing.totalPrice} USD</p>
-                <p className="mt-1 text-xs text-[#6e6e6e]">{memberDetails.subscription.billingCycle}</p>
+                <p className="mt-1 text-xs text-[#6e6e6e]">
+                  {billingCycleLabel(memberDetails.subscription.billingCycle)}
+                </p>
               </div>
             </div>
           </CollapsibleCard>
@@ -451,7 +454,7 @@ const ViewMembers = () => {
                                   </div>
                                   <span className="text-[13px] font-bold text-gray-900">Cycle {cycle.cycleNumber}</span>
                                   <span className="text-[11px] font-medium uppercase tracking-wide text-gray-400">
-                                    {cycle.billingCycle}
+                                    {billingCycleLabel(cycle.billingCycle)}
                                   </span>
                                   <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${meta.cls}`}>
                                     {meta.label}

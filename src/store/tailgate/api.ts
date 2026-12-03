@@ -5,7 +5,14 @@ import { getLocalUser } from '../../constants/user';
 import api from '../../services';
 import { handleApiError } from '../../utils/errorUtils';
 
-import { CreateTailgateEventRequest, TailgateReview, TailgateStats } from './types';
+import {
+  CreateTailgateEventRequest,
+  MemberLimitResult,
+  MemberViolationCountsResult,
+  TailgateReview,
+  TailgateSettings,
+  TailgateStats,
+} from './types';
 
 export const submitTailgateReview = createAsyncThunk(
   'tailgate/submitReview',
@@ -91,6 +98,58 @@ export const fetchTailgateEvents = createAsyncThunk(
       return response?.data?.data ?? response?.data;
     } catch (error) {
       return rejectWithValue(handleApiError(error, 'Failed to fetch tailgate events'));
+    }
+  }
+);
+
+/** Violation counts for a page of members — all-time and inside the configured window — plus
+ *  the current limit settings (Violations tab → Members view, and the review modal). A member
+ *  with none is absent from the maps; treat a missing id as 0. */
+export const fetchMemberViolationCounts = createAsyncThunk(
+  'tailgate/fetchMemberViolationCounts',
+  async (memberIds: string[], { rejectWithValue }) => {
+    try {
+      const response = await api.post(endpoints.tailgate.memberViolationCounts, { memberIds });
+      return response?.data?.data as MemberViolationCountsResult;
+    } catch (error) {
+      return rejectWithValue(handleApiError(error, 'Failed to fetch member violation counts'));
+    }
+  }
+);
+
+export const fetchTailgateSettings = createAsyncThunk(
+  'tailgate/fetchSettings',
+  async (_: void, { rejectWithValue }) => {
+    try {
+      const response = await api.post(endpoints.tailgate.settings, {});
+      return response?.data?.data as TailgateSettings;
+    } catch (error) {
+      return rejectWithValue(handleApiError(error, 'Failed to fetch tailgate settings'));
+    }
+  }
+);
+
+export const updateTailgateSettings = createAsyncThunk(
+  'tailgate/updateSettings',
+  async (payload: Pick<TailgateSettings, 'maxViolations' | 'window'>, { rejectWithValue }) => {
+    try {
+      const response = await api.post(endpoints.tailgate.settingsUpdate, payload);
+      return response?.data?.data as TailgateSettings;
+    } catch (error) {
+      return rejectWithValue(handleApiError(error, 'Failed to save tailgate settings'));
+    }
+  }
+);
+
+/** Give one member their own violation limit, or pass null to put them back on the default. */
+export const setMemberViolationLimit = createAsyncThunk(
+  'tailgate/setMemberLimit',
+  async (payload: { memberId: string; maxViolations: number | null }, { rejectWithValue }) => {
+    try {
+      const response = await api.post(endpoints.tailgate.memberLimit, payload);
+      return response?.data?.data as MemberLimitResult;
+    } catch (error) {
+      return rejectWithValue(handleApiError(error, 'Failed to save the member limit'));
     }
   }
 );

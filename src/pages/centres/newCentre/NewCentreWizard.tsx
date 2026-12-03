@@ -1822,7 +1822,7 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                           >
                             <div className="flex flex-col gap-1">
                               <span className="cmx-field-label">
-                                Fortnightly Price ({currencySymbol}){' '}
+                                Every 2 Weeks Price ({currencySymbol}){' '}
                                 <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
                               </span>
                               <NumberInput
@@ -1888,7 +1888,7 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                               )}
                               {showErrors && row.offersAnnual && row.annualPrice > row.fortnightlyPrice * 26 && (
                                 <div style={{ fontSize: 11, color: '#dc2626' }}>
-                                  Can&apos;t exceed 26 × fortnightly ({currencySymbol}
+                                  Can&apos;t exceed 26 × the Every 2 Weeks price ({currencySymbol}
                                   {(row.fortnightlyPrice * 26).toFixed(2)}).
                                 </div>
                               )}
@@ -2174,7 +2174,7 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                           textTransform: 'uppercase',
                         }}
                       >
-                        Fortnightly
+                        Every 2 Weeks
                       </th>
                       <th
                         style={{

@@ -122,7 +122,7 @@ export function downloadCentrePdf(s: WizardState, catalogue: PlanMeta[], currenc
 
   <h2>Membership Plans & Allocation</h2>
   <table class="plans">
-    <thead><tr><th>Plan</th><th>Fortnightly</th><th>Annual</th><th>Slots</th><th>Foundation?</th></tr></thead>
+    <thead><tr><th>Plan</th><th>Every 2 Weeks</th><th>Annual</th><th>Slots</th><th>Foundation?</th></tr></thead>
     <tbody>${planRows || '<tr><td colspan="5">No plans enabled.</td></tr>'}</tbody>
   </table>
 </body>

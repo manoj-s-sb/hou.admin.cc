@@ -25,6 +25,7 @@ import { AdminNote, ContactStatus, LeadEntry, StatusHistoryEntry, WaitlistEntry 
 import { getMemberships } from '../../store/memberships/api';
 import { AppDispatch, RootState } from '../../store/store';
 import { avatarColor, initials } from '../../utils/avatar';
+import { billingCycleLabel } from '../../utils/billingCycle';
 import { formatDate } from '../../utils/dateUtils';
 import { EMAIL_RE } from '../../utils/validation';
 
@@ -767,7 +768,7 @@ const WaitlistLeads = () => {
         { label: 'Action', value: entry.action ? titleCase(entry.action) : '—' },
         { label: 'Requested Plan', value: plan ? titleCase(plan) : '—' },
         { label: 'Phone', value: entry.details?.phoneNo || '—' },
-        { label: 'Billing Cycle', value: cycle ? titleCase(cycle) : '—' },
+        { label: 'Billing Cycle', value: cycle ? titleCase(billingCycleLabel(cycle)) : '—' },
         { label: 'Date', value: readableDate(entry.timestamp || entry.createdAt) },
       ],
       notes: entry.notes || [],
@@ -976,7 +977,7 @@ const WaitlistLeads = () => {
           l.details?.phoneNo || '',
           l.action ? titleCase(l.action) : '',
           plan ? titleCase(plan) : '',
-          cycle ? titleCase(cycle) : '',
+          cycle ? titleCase(billingCycleLabel(cycle)) : '',
           STATUS_META[l.status || 'not_contacted'].label,
           readableDate(l.timestamp || l.createdAt),
         ];
@@ -1163,7 +1164,7 @@ const WaitlistLeads = () => {
         const cycle = (row as LeadEntry).details?.billing_cycle;
         return (
           <span className="rounded-md bg-gray-100 px-2 py-0.5 text-[12px] font-medium text-gray-600">
-            {cycle ? titleCase(cycle) : '—'}
+            {cycle ? titleCase(billingCycleLabel(cycle)) : '—'}
           </span>
         );
       },

@@ -102,6 +102,10 @@ const endpoints = {
     createEvent: `${API_PREFIX}/admin/tailgate/events`,
     review: `${API_PREFIX}/admin/tailgate/review`,
     stats: `${API_PREFIX}/admin/tailgate/stats`,
+    memberViolationCounts: `${API_PREFIX}/admin/tailgate/member-violation-counts`,
+    settings: `${API_PREFIX}/admin/tailgate/settings`,
+    settingsUpdate: `${API_PREFIX}/admin/tailgate/settings/update`,
+    memberLimit: `${API_PREFIX}/admin/tailgate/settings/member-limit`,
   },
   staff: {
     config: `${API_PREFIX}/admin/staff/config`,

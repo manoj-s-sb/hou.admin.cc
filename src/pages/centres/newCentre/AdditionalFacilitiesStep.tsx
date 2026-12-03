@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import NumberInput from '../../../components/NumberInput';
 import { uploadProductImage } from '../../../store/centres/api';
+import FacilityIcon, { GYM_ICON, MEETING_ICON, PODCAST_ICON } from '../facilities/FacilityIcon';
 import { GYM_MODEL_OPTIONS } from '../gymProduct';
 
 import type {
@@ -22,7 +23,7 @@ const PANELS: {
 }[] = [
   {
     type: 'gym',
-    icon: '🏋️',
+    icon: GYM_ICON,
     iconBg: '#fef9c3',
     title: 'Gym / Fitness area',
     desc: 'Bookable fitness space — capacity, pricing & guest access',
@@ -30,7 +31,7 @@ const PANELS: {
   },
   {
     type: 'podcast',
-    icon: '🎙',
+    icon: PODCAST_ICON,
     iconBg: '#ecedf4',
     title: 'Podcast rooms',
     desc: 'Recording spaces — add one or more rooms with individual configs',
@@ -38,7 +39,7 @@ const PANELS: {
   },
   {
     type: 'meeting',
-    icon: '🗂',
+    icon: MEETING_ICON,
     iconBg: '#d0f0f0',
     title: 'Meeting rooms',
     desc: 'Conference spaces — add one or more rooms with individual configs',
@@ -46,7 +47,7 @@ const PANELS: {
   },
   {
     type: 'gaming',
-    icon: '🎮',
+    icon: MEETING_ICON,
     iconBg: '#eeedfe',
     title: 'Gaming area',
     desc: 'PlayStation consoles — instant availability via app',
@@ -550,7 +551,7 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
                 <label className="flex flex-col gap-1">
                   <span className={FIELD_LABEL}>
-                    Fortnightly {addonLabel.toLowerCase()} price ({currencySymbol}){' '}
+                    Every 2 Weeks {addonLabel.toLowerCase()} price ({currencySymbol}){' '}
                     <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
                   </span>
                   <NumberInput
@@ -584,7 +585,7 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
                 <label className="flex flex-col gap-1">
                   <span className={FIELD_LABEL}>
-                    Fortnightly bundled price per member ({currencySymbol}){' '}
+                    Every 2 Weeks bundled price per member ({currencySymbol}){' '}
                     <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
                   </span>
                   <NumberInput
@@ -709,7 +710,7 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({
                 value={f.freeGuestVisits}
                 onValueChange={v => patch(f.id, { freeGuestVisits: v })}
               />
-              <span className={HELPER_TEXT}>Billing cycle is fortnightly.</span>
+              <span className={HELPER_TEXT}>Billing cycle is every 2 weeks.</span>
             </label>
           </div>
           <label className="flex items-center gap-1.5 text-[12px] font-medium" style={{ marginBottom: 12 }}>
@@ -1160,7 +1161,7 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({
                     flexShrink: 0,
                   }}
                 >
-                  {panel.icon}
+                  <FacilityIcon icon={panel.icon} size={28} />
                 </div>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
