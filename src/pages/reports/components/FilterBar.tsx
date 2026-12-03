@@ -25,7 +25,7 @@ const labelCls = 'mb-1 block text-[11px] font-semibold uppercase tracking-wider 
 // "Last 30 days" is selected here.
 export const PERIODS: { value: ReportPeriod; label: string }[] = [
   { value: 'all', label: 'Full Summary' },
-  { value: 'today', label: 'Today' },
+  { value: 'today', label: 'Today (Live)' },
   { value: 'yesterday', label: 'Yesterday' },
   { value: '7d', label: 'Last 7 days' },
   { value: '30d', label: 'Last 30 days' },

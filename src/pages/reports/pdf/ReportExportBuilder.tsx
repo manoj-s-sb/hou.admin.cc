@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { PERIODS } from '../components/FilterBar';
 import CapacityTab from '../tabs/CapacityTab';
 import MembershipTab from '../tabs/MembershipTab';
 import OverviewTab from '../tabs/OverviewTab';
@@ -20,10 +21,10 @@ import { ExportBlock, ExportSelectionContext, type ExportSelection } from './exp
 import { fetchAllTabs } from './fetchReportTabs';
 import { buildMembership, buildPdfBundle, describeFilters, type PdfBundle, type RawTabs } from './reportPdfData';
 
-import type { ReportsRequest } from '../../../store/reports/types';
+import type { ReportPeriod, ReportsRequest } from '../../../store/reports/types';
 
 interface Props {
-  /** Filters currently applied on the Reports page — the export uses exactly these. */
+  /** Filters applied on the Reports page — the export starts from these (the period can be changed inside the builder). */
   req: ReportsRequest;
   scopeLabel: string;
   exportedBy: string;
@@ -57,10 +58,39 @@ const SectionCheckbox: React.FC<{ label: string; checked: boolean; partial: bool
 /**
  * Export builder: the whole report on screen with every chart / table / stat row
  * selectable. Click blocks to tick them, drag the "PDF order" list on the right to
- * reorder, then Generate. The data is fetched once here; Generate builds the PDF model
- * from it without another request.
+ * reorder, then Generate. The data is fetched here; Generate builds the PDF model
+ * from it without another request. The period can be changed inside the builder (only
+ * for this PDF — the Reports page behind it is untouched); every change reloads the data.
  */
+const inputCls =
+  'rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-[12px] text-gray-700 outline-none transition focus:border-[#21295A] focus:ring-2 focus:ring-[#21295A]/10';
+const labelCls = 'text-[11px] font-semibold uppercase tracking-wider text-gray-400';
+
 const ReportExportBuilder: React.FC<Props> = ({ req, scopeLabel, exportedBy, initialSection, onGenerate, onClose }) => {
+  // The filters this PDF is actually built from: the page's filters, except the period,
+  // which the admin can change here. Everything below (fetch, header, generate) reads this.
+  const [exportReq, setExportReq] = useState<ReportsRequest>(req);
+  // The period controls' own draft values (a Custom range only takes effect on Apply).
+  const [draftPeriod, setDraftPeriod] = useState<ReportPeriod>(req.period);
+  const [draftStart, setDraftStart] = useState(req.startDate ?? '');
+  const [draftEnd, setDraftEnd] = useState(req.endDate ?? '');
+  const isCustom = draftPeriod === 'custom';
+  const invalidRange = Boolean(isCustom && draftStart && draftEnd && draftStart > draftEnd);
+  const incompleteRange = Boolean(isCustom && (!draftStart || !draftEnd));
+  const customUnapplied =
+    isCustom && (exportReq.period !== 'custom' || exportReq.startDate !== draftStart || exportReq.endDate !== draftEnd);
+
+  const changePeriod = (period: ReportPeriod) => {
+    setDraftPeriod(period);
+    if (period === 'custom') return; // waits for the dates + Apply
+    if (period === exportReq.period) return;
+    setExportReq({ ...req, period, startDate: undefined, endDate: undefined });
+  };
+  const applyCustom = () => {
+    if (invalidRange || incompleteRange || !customUnapplied) return;
+    setExportReq({ ...req, period: 'custom', startDate: draftStart, endDate: draftEnd });
+  };
+
   const [raw, setRaw] = useState<Required<RawTabs> | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -78,7 +108,7 @@ const ReportExportBuilder: React.FC<Props> = ({ req, scopeLabel, exportedBy, ini
     let cancelled = false;
     setRaw(null);
     setError('');
-    fetchAllTabs(req)
+    fetchAllTabs(exportReq)
       .then(res => {
         if (!cancelled) setRaw(res);
       })
@@ -88,9 +118,8 @@ const ReportExportBuilder: React.FC<Props> = ({ req, scopeLabel, exportedBy, ini
     return () => {
       cancelled = true;
     };
-    // `req` is the applied-filters snapshot; the builder is remounted for a new export.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt]);
+    // Reloads when the period for this PDF changes (or on Retry).
+  }, [attempt, exportReq]);
 
   const selectedOrdered = useMemo(() => order.filter(id => selected.has(id)), [order, selected]);
 
@@ -135,7 +164,7 @@ const ReportExportBuilder: React.FC<Props> = ({ req, scopeLabel, exportedBy, ini
   };
 
   const membershipData = useMemo(() => (raw ? buildMembership(raw.overview, raw.membership) : null), [raw]);
-  const filters = useMemo(() => (raw ? describeFilters(raw, req) : null), [raw, req]);
+  const filters = useMemo(() => (raw ? describeFilters(raw, exportReq) : null), [raw, exportReq]);
 
   /** One block rendered on its own (used by the "PDF order" view). */
   const renderPreviewBlock = (id: BlockId): React.ReactNode => {
@@ -160,7 +189,7 @@ const ReportExportBuilder: React.FC<Props> = ({ req, scopeLabel, exportedBy, ini
 
   const generate = () => {
     if (!raw || selectedOrdered.length === 0) return;
-    onGenerate(buildPdfBundle(raw, selectedOrdered, req, exportedBy, scopeLabel));
+    onGenerate(buildPdfBundle(raw, selectedOrdered, exportReq, exportedBy, scopeLabel));
   };
 
   const endDrag = () => {
@@ -182,16 +211,8 @@ const ReportExportBuilder: React.FC<Props> = ({ req, scopeLabel, exportedBy, ini
           <div className="min-w-0">
             <h2 className="text-[15px] font-bold text-[#21295A]">Export PDF — choose what to include</h2>
             <p className="mt-0.5 truncate text-[11.5px] text-gray-500">
-              Click any chart, table or stat row to include it · uses the filters applied on the Reports page:{' '}
+              Click any chart, table or stat row to include it · scope from the Reports page:{' '}
               <span className="font-semibold text-gray-700">{scopeLabel}</span>
-              {filters && (
-                <>
-                  {' · '}
-                  <span className="font-semibold text-gray-700">{filters.periodLabel}</span>
-                  {' · '}
-                  {filters.dateRange}
-                </>
-              )}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -230,6 +251,80 @@ const ReportExportBuilder: React.FC<Props> = ({ req, scopeLabel, exportedBy, ini
               Generate PDF
             </button>
           </div>
+        </div>
+
+        {/* period for THIS pdf only — the Reports page behind is not changed */}
+        <div className="flex flex-wrap items-end gap-3 border-b border-gray-200 bg-white px-5 py-2.5">
+          <div className="flex flex-col gap-1">
+            <label className={labelCls} htmlFor="export-period">
+              Period for this PDF
+            </label>
+            <select
+              className={inputCls}
+              id="export-period"
+              value={draftPeriod}
+              onChange={e => changePeriod(e.target.value as ReportPeriod)}
+            >
+              {PERIODS.map(p => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          {isCustom && (
+            <>
+              <div className="flex flex-col gap-1">
+                <label className={labelCls} htmlFor="export-from">
+                  From
+                </label>
+                <input
+                  className={inputCls}
+                  id="export-from"
+                  max={draftEnd || undefined}
+                  type="date"
+                  value={draftStart}
+                  onChange={e => setDraftStart(e.target.value)}
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label className={labelCls} htmlFor="export-to">
+                  To
+                </label>
+                <input
+                  className={inputCls}
+                  id="export-to"
+                  min={draftStart || undefined}
+                  type="date"
+                  value={draftEnd}
+                  onChange={e => setDraftEnd(e.target.value)}
+                />
+              </div>
+              <button
+                className="rounded-lg bg-[#21295A] px-4 py-1.5 text-[12px] font-semibold text-white transition hover:bg-[#2d3570] disabled:opacity-50"
+                disabled={invalidRange || incompleteRange || !customUnapplied}
+                type="button"
+                onClick={applyCustom}
+              >
+                Apply
+              </button>
+            </>
+          )}
+          <p className="pb-1.5 text-[11.5px] text-gray-500">
+            {invalidRange ? (
+              <span className="font-medium text-red-500">End date must be after start date</span>
+            ) : customUnapplied && !incompleteRange ? (
+              <span className="font-medium text-amber-600">Click Apply to load this range</span>
+            ) : isCustom && incompleteRange ? (
+              <span className="text-gray-400">Choose both dates, then Apply</span>
+            ) : filters ? (
+              <>
+                Showing <span className="font-semibold text-gray-700">{filters.periodLabel}</span> · {filters.dateRange}
+              </>
+            ) : (
+              'Loading…'
+            )}
+          </p>
         </div>
 
         <div className="flex min-h-0 flex-1">
