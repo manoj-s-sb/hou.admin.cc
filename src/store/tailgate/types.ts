@@ -68,6 +68,8 @@ export interface CreateTailgateEventRequest {
   memberName?: string;
   laneDoor?: string;
   reviewStatus?: 'pending' | 'reviewed' | 'violation' | null;
+  /** Exact match on the reviewed member's id — the Violations tab's per-member view. */
+  memberId?: string;
   skip?: number;
   limit?: number;
   type?: 'all' | 'unidentified' | 'violation';
@@ -86,6 +88,37 @@ export interface TailgateStats {
   totalViolations: number;
 }
 
+/** Which violations count toward the limit (the reset rule — configurable). */
+export type ViolationWindowType = 'all_time' | 'calendar_month' | 'calendar_year' | 'rolling_days';
+
+export interface TailgateSettings {
+  /** null = no limit set yet. */
+  maxViolations: number | null;
+  window: { type: ViolationWindowType; days: number | null };
+  updatedBy?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface MemberViolationCountsResult {
+  /** memberId -> all-time total (absent = 0). */
+  counts: Record<string, number>;
+  /** memberId -> violations inside the configured window (what the limit is checked against). */
+  currentCounts: Record<string, number>;
+  settings: TailgateSettings;
+  /** memberId -> the limit that applies to that member (custom if set, else the default). Absent = no limit. */
+  limits: Record<string, number>;
+  /** Which of the requested members have a CUSTOM limit rather than the default. */
+  customLimitIds: string[];
+}
+
+export interface MemberLimitResult {
+  memberId: string;
+  /** The member's custom limit, or null when they use the default. */
+  maxViolations: number | null;
+  /** What actually applies: custom, else the default, else null. */
+  effectiveLimit: number | null;
+}
+
 export interface TailgateState {
   isLoading: boolean;
   error: string | null;
@@ -93,6 +126,8 @@ export interface TailgateState {
   totalEvents: number;
   totalPages: number;
   firstDateOffset: number;
+  /** Violations tab: each member's true all-time total, keyed by memberId. */
+  memberViolationCounts: Record<string, number>;
   stats: TailgateStats | null;
   statsLoading: boolean;
   statsError: string | null;
@@ -105,6 +140,7 @@ export const initialState: TailgateState = {
   totalEvents: 0,
   totalPages: 0,
   firstDateOffset: 0,
+  memberViolationCounts: {},
   stats: null,
   statsLoading: false,
   statsError: null,

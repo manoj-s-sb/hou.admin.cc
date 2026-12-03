@@ -16,6 +16,9 @@ interface Actor {
 
 interface ViolationsTabProps {
   actors: Actor[];
+  /** True all-time total per memberId (all centres, all dates) — the rows below are
+   *  only what the current filter/page shows. Absent for name-only (no memberId) entries. */
+  memberViolationCounts: Record<string, number>;
   isLoading: boolean;
   totalRows: number;
   totalPages: number;
@@ -32,6 +35,7 @@ const HEADERS = ['Date', 'Time', 'Event', 'Lane Door', 'Video', 'Admin Note'];
 
 const ViolationsTab = ({
   actors,
+  memberViolationCounts,
   isLoading,
   totalRows,
   totalPages,
@@ -66,6 +70,9 @@ const ViolationsTab = ({
           });
         });
         const sortedDates = Object.keys(dateGroups);
+        const shown = actor.incidents.length;
+        // The member's real total when the server has it; never less than what is on screen.
+        const total = Math.max(shown, (actor.memberId && memberViolationCounts[actor.memberId]) || 0);
 
         return (
           <div key={ri} className="mb-4 overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
@@ -87,7 +94,10 @@ const ViolationsTab = ({
                   )}
                 </div>
               </div>
-              <span className="flex items-center gap-1.5 rounded-lg bg-red-100 px-3 py-1.5 text-[13px] font-bold text-red-700">
+              <span
+                className="flex items-center gap-1.5 rounded-lg bg-red-100 px-3 py-1.5 text-[13px] font-bold text-red-700"
+                title="All-time total across every centre"
+              >
                 <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path
                     d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"
@@ -96,7 +106,8 @@ const ViolationsTab = ({
                     strokeWidth={2.5}
                   />
                 </svg>
-                {actor.incidents.length} Violation{actor.incidents.length > 1 ? 's' : ''}
+                {total} Violation{total > 1 ? 's' : ''}
+                {total > shown && <span className="font-medium text-red-500">· {shown} shown here</span>}
               </span>
             </div>
 
