@@ -6,6 +6,7 @@ import { useDispatch } from 'react-redux';
 import { AppDispatch } from '../../../store/store';
 import { createTicket, uploadTicketFile } from '../../../store/tickets/api';
 import { EMAIL_RE } from '../../../utils/validation';
+import { isTicketFullAccess } from '../access';
 import {
   ALL_LANES,
   CATEGORY_META,
@@ -92,6 +93,9 @@ const CreateTicketModal: React.FC<Props> = ({ facilityCode, centres, onClose, on
   const [task, setTask] = useState('');
   const [priority, setPriority] = useState<TicketPriority>('medium');
   const [assignees, setAssignees] = useState<SelectedStaff[]>([]);
+  // Every ticket goes to the NOC first. People without the full ticket tools can only pick a
+  // NOC member here; NOC / admins get the full list and a named person skips the queue.
+  const nocOnly = !isTicketFullAccess();
   const [additionalRecipients, setAdditionalRecipients] = useState<string[]>([]);
   const [lanes, setLanes] = useState<number[]>([]);
   const [equipment, setEquipment] = useState<string[]>([]);
@@ -363,17 +367,21 @@ const CreateTicketModal: React.FC<Props> = ({ facilityCode, centres, onClose, on
 
           <div>
             <span className={labelClass}>
-              Assign To <span className="font-normal normal-case text-gray-400">(optional)</span>
+              {nocOnly ? 'Assign To NOC' : 'Assign To'}{' '}
+              <span className="font-normal normal-case text-gray-400">(optional)</span>
             </span>
             <StaffAssigneeSelect
               className={fieldClass}
               facilityCode={centre || undefined}
+              nocOnly={nocOnly}
               value={assignees}
               onChange={setAssignees}
             />
             {assignees.length === 0 && (
               <p className="mt-1 text-[11px] text-gray-400">
-                Leave empty to file this ticket under the centre with nobody assigned yet.
+                {nocOnly
+                  ? 'This ticket goes to the NOC team first. Pick a NOC member to notify them directly, or leave empty to notify the whole NOC team.'
+                  : 'Leave empty to send this ticket to the NOC team. Pick a person to assign it to them directly.'}
               </p>
             )}
             {assignees.length > 1 && (
