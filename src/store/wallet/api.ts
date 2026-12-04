@@ -4,7 +4,7 @@ import endpoints from '../../constants/endpoints';
 import api from '../../services';
 import { handleApiError } from '../../utils/errorUtils';
 
-import { WalletCreditRequest, WalletTransactionListRequest } from './types';
+import { WalletCreditRequest, WalletExportRequest, WalletExportResponse, WalletTransactionListRequest } from './types';
 
 export const listWalletTransactions = createAsyncThunk(
   'wallet/listWalletTransactions',
@@ -27,6 +27,19 @@ export const creditWallet = createAsyncThunk(
       return response.data?.data;
     } catch (error) {
       return rejectWithValue(handleApiError(error, 'Failed to credit wallet'));
+    }
+  }
+);
+
+/** Every admin credit in a period (+ summary) for the Export button. Read access is enough. */
+export const exportWalletCredits = createAsyncThunk(
+  'wallet/exportWalletCredits',
+  async (request: WalletExportRequest, { rejectWithValue }) => {
+    try {
+      const response = await api.post(endpoints.wallets.transactionsExport, request);
+      return response.data?.data as WalletExportResponse;
+    } catch (error) {
+      return rejectWithValue(handleApiError(error, 'Failed to load the credits to export'));
     }
   }
 );

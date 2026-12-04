@@ -77,6 +77,46 @@ export interface WalletCreditResponse {
   notified: boolean;
 }
 
+/** Export of admin credits (POST admin/wallets/transactions/export). Dates are UTC days, `endDate` inclusive. */
+export interface WalletExportRequest {
+  facilityCode?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface WalletExportRow {
+  transactionId: string;
+  userId: string;
+  userName: string;
+  email: string;
+  subscriptionCode: string;
+  amount: number;
+  currency: string;
+  balanceAfter: number;
+  /** The reason the admin typed. */
+  description: string;
+  /** The admin who gave the credit ("" on an old row that did not record it). */
+  creditedBy: string;
+  status: string;
+  /** ISO-8601 UTC timestamp. */
+  date: string | null;
+}
+
+export interface WalletExportSummary {
+  count: number;
+  /** Per currency — never added across currencies. */
+  byCurrency: { currency: string; count: number; total: number }[];
+  byMember: { userId: string; userName: string; email: string; currency: string; count: number; total: number }[];
+  /** More rows matched than `maxRows`: only the newest `maxRows` are included. */
+  truncated: boolean;
+  maxRows: number;
+}
+
+export interface WalletExportResponse {
+  transactions: WalletExportRow[];
+  summary: WalletExportSummary;
+}
+
 export interface WalletInitialState {
   isLoading: boolean;
   error: string | null;

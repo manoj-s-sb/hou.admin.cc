@@ -12,6 +12,7 @@ import { num } from '../../utils/format';
 import { dynamicPlanCountryChips } from '../centres/constants';
 
 import PlanDrawer from './components/PlanDrawer';
+import PlanTableScroll from './components/PlanTableScroll';
 import { CURRENCIES, SLOT_DURATION_MINUTES, type CurrencyOption } from './constants';
 
 import type { MembershipPlan } from '../../store/memberships/types';
@@ -75,9 +76,16 @@ const Pill: React.FC<{ tone: 'green' | 'red' | 'blue' | 'amber' | 'gray' | 'navy
   </span>
 );
 
+// Plan comparison tables: every plan column keeps at least this width (so adding plans scrolls
+// the table sideways instead of squashing the text), and the first "Feature" column stays put
+// while the plan columns scroll (see PlanTableScroll).
+const COL_MIN = 'min-w-[170px]';
+// A thin divider on the fixed column's right edge — shown ONLY while the table is scrolled sideways.
+const STICKY_EDGE = 'group-data-[scrolled=true]:shadow-[inset_-1px_0_0_#e5e7eb]';
+
 const FeatureLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <td
-    className="border-b border-gray-100 px-3.5 py-[11px] align-middle"
+    className={`sticky left-0 z-[1] border-b border-gray-100 bg-white px-3.5 py-[11px] align-middle ${COL_MIN} ${STICKY_EDGE}`}
     style={{ color: 'var(--sub)', fontWeight: 500 }}
   >
     {children}
@@ -103,13 +111,15 @@ const SlotsCell: React.FC<{ plan: MembershipPlan; suffix?: string }> = ({ plan, 
 const PlanHead: React.FC<{ plans: MembershipPlan[] }> = ({ plans }) => (
   <thead>
     <tr>
-      <th className="border-b border-cmx-border bg-gray-50 px-3.5 py-2.5 text-left text-[10.5px] font-semibold uppercase tracking-[0.04em] text-sub">
+      <th
+        className={`sticky left-0 z-[2] border-b border-cmx-border bg-gray-50 px-3.5 py-2.5 text-left text-[10.5px] font-semibold uppercase tracking-[0.04em] text-sub ${COL_MIN} ${STICKY_EDGE}`}
+      >
         Feature
       </th>
       {plans.map(p => (
         <th
           key={p.id}
-          className={`border-b border-cmx-border px-3.5 py-2.5 text-left text-[10.5px] font-semibold uppercase tracking-[0.04em] text-sub ${p.status === 'archived' ? 'bg-gray-100' : 'bg-gray-50'}`}
+          className={`border-b border-cmx-border px-3.5 py-2.5 text-left text-[10.5px] font-semibold uppercase tracking-[0.04em] text-sub ${COL_MIN} ${p.status === 'archived' ? 'bg-gray-100' : 'bg-gray-50'}`}
           style={{ color: p.status === 'archived' ? undefined : p.colour }}
         >
           {p.name}
@@ -386,8 +396,8 @@ const FortnightlyTab: React.FC<{
       Cancellation notice: 2 weeks.
     </div>
     */}
-    <div className="overflow-x-auto rounded-[10px] border border-cmx-border bg-white" style={{ marginBottom: 20 }}>
-      <table className="w-full border-collapse text-[13px]">
+    <PlanTableScroll style={{ marginBottom: 20 }}>
+      <table className="w-full border-separate border-spacing-0 text-[13px]">
         <PlanHead plans={plans} />
         <tbody>
           <tr>
@@ -501,7 +511,7 @@ const FortnightlyTab: React.FC<{
           </tr>
         </tbody>
       </table>
-    </div>
+    </PlanTableScroll>
     <div
       style={{
         background: '#e6f4f4',
@@ -531,8 +541,8 @@ const AnnualTab: React.FC<{
       <span className="h-[7px] w-[7px] rounded-full bg-cmx-blue" />
       Pricing
     </div>
-    <div className="overflow-x-auto rounded-[10px] border border-cmx-border bg-white" style={{ marginBottom: 20 }}>
-      <table className="w-full border-collapse text-[13px]">
+    <PlanTableScroll style={{ marginBottom: 20 }}>
+      <table className="w-full border-separate border-spacing-0 text-[13px]">
         <PlanHead plans={plans} />
         <tbody>
           <tr>
@@ -583,14 +593,14 @@ const AnnualTab: React.FC<{
           </tr>
         </tbody>
       </table>
-    </div>
+    </PlanTableScroll>
 
     <div className="flex items-center gap-2 text-sm font-bold text-navy" style={{ marginBottom: 10 }}>
       <span className="h-[7px] w-[7px] rounded-full bg-cmx-blue" />
       Slot Booking Limits (per 2-week cycle — same as the Every 2 Weeks plan)
     </div>
-    <div className="overflow-x-auto rounded-[10px] border border-cmx-border bg-white" style={{ marginBottom: 20 }}>
-      <table className="w-full border-collapse text-[13px]">
+    <PlanTableScroll style={{ marginBottom: 20 }}>
+      <table className="w-full border-separate border-spacing-0 text-[13px]">
         <PlanHead plans={plans} />
         <tbody>
           <tr>
@@ -672,7 +682,7 @@ const AnnualTab: React.FC<{
           </tr>
         </tbody>
       </table>
-    </div>
+    </PlanTableScroll>
 
     <div
       style={{
@@ -752,13 +762,13 @@ const BookingAccessTab: React.FC<{ plans: MembershipPlan[] }> = ({ plans }) => {
         <span className="h-[7px] w-[7px] rounded-full bg-cmx-blue" />
         Booking Rules (per plan)
       </div>
-      <div className="overflow-x-auto rounded-[10px] border border-cmx-border bg-white" style={{ marginBottom: 20 }}>
-        <table className="w-full border-collapse text-[13px]">
+      <PlanTableScroll style={{ marginBottom: 20 }}>
+        <table className="w-full border-separate border-spacing-0 text-[13px]">
           <thead>
             <tr>
-              <th className={th}>Rule</th>
+              <th className={`${th} sticky left-0 z-[2] ${COL_MIN} ${STICKY_EDGE}`}>Rule</th>
               {rows.map(r => (
-                <th key={r.plan.id} className={th}>
+                <th key={r.plan.id} className={`${th} ${COL_MIN}`}>
                   {r.plan.name}
                 </th>
               ))}
@@ -777,7 +787,7 @@ const BookingAccessTab: React.FC<{ plans: MembershipPlan[] }> = ({ plans }) => {
             ))}
           </tbody>
         </table>
-      </div>
+      </PlanTableScroll>
     </div>
   );
 };

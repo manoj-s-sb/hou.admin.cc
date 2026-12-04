@@ -139,6 +139,9 @@ export interface ListTicketsRequest {
   assignedTo?: TicketRole;
   assignedToId?: string;
   mine?: boolean;
+  /** With `mine`: also counts tickets assigned to this role bucket — a NOC member sends
+   * 'noc' so the whole NOC queue shows under "Assigned to Me". */
+  userRole?: string;
   category?: TicketCategory;
   priority?: TicketPriority;
   search?: string;
@@ -192,6 +195,8 @@ export interface ReassignTicketRequest {
 
 export interface TicketCountsRequest {
   facilityCode?: string;
+  /** See ListTicketsRequest.userRole. */
+  userRole?: string;
 }
 
 export interface TicketsState {
