@@ -4,18 +4,21 @@ import { toast } from 'react-hot-toast';
 import { useDispatch, useSelector } from 'react-redux';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
+import CompletedToggleButton from '../../components/CompletedToggleButton';
 import FilterBar, { FilterBarField } from '../../components/FilterBar';
 import { LoaderSpinner } from '../../components/Loader';
 import StatusChips, { StatusChip } from '../../components/StatusChips';
 import DataTable from '../../components/Table/DataTable';
 import { ColumnDef, TableColumn } from '../../components/Table/types';
 import { buildRoute } from '../../constants/routes';
+import { useCentreNav } from '../../contexts/CentreNavContext';
 import { useScopedFacilityCode } from '../../hooks/useScopedFacilityCode';
 import { inductionList, updateInductionBookingStatus } from '../../store/induction/api';
 import { countCompletedWhere, fetchBookingTotal } from '../../store/induction/counts';
 import { AppDispatch, RootState } from '../../store/store';
 import { formatDateAsAuthored, formatTimeRangeAsAuthored } from '../../utils/dateUtils';
 import { logger } from '../../utils/logger';
+import { ALL_DAYS, resolveWorkingDate, todayInZone } from '../../utils/workingList';
 
 type FilterState = {
   date: string;
@@ -23,11 +26,19 @@ type FilterState = {
   status: string;
 };
 
+/** Default view = the working list: every open (not completed) booking, today's first.
+ * (`status: 'open'` means "not completed"; an empty `date` means every day). */
+const WORKING_STATUS = 'open';
+
 const defaultFilters: FilterState = {
   date: '',
   search: '',
-  status: 'all',
+  status: WORKING_STATUS,
 };
+
+/** Extra list-query args for the working-list view (soonest slot first, no completed rows). */
+const workingArgs = (status: string, today: string) =>
+  status === WORKING_STATUS ? { excludeCompleted: true, sort: 'todayFirst' as const, today } : {};
 
 /** The backend's `BookingListRequest` rejects a request with neither `date` nor
  * `startDate`+`endDate` set (see booking_models.py's _validate_date_or_range) —
@@ -46,7 +57,7 @@ function parseFiltersFromSearchParams(searchParams: URLSearchParams): FilterStat
   return {
     date: searchParams.get('date') ?? '',
     search: searchParams.get('search') ?? '',
-    status: searchParams.get('status') ?? 'all',
+    status: searchParams.get('status') ?? WORKING_STATUS,
   };
 }
 
@@ -89,7 +100,7 @@ const isPartialCompleted = (row: { status?: string; subscriptionStatus?: string 
  * `applyClientStatusFilter`), not something the backend can filter on directly. */
 const toBackendStatus = (status: string): string => {
   if (status === 'pending') return 'confirmed';
-  if (status === 'all') return '';
+  if (status === 'all' || status === WORKING_STATUS) return '';
   if (status === 'partialcompleted') return 'completed';
   return status;
 };
@@ -128,6 +139,10 @@ const Induction = () => {
   const [cancelConfirm, setCancelConfirm] = useState<{ userId: string; bookingCode: string } | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const facilityCode = useScopedFacilityCode();
+  const { activeCentre } = useCentreNav();
+  // "Today" is the centre's calendar day, not the viewer's.
+  const today = todayInZone(activeCentre?.timezone);
+  const resolveDate = (raw: string) => resolveWorkingDate(raw);
 
   const applyFilters = () => {
     const params = filtersToSearchParams(filters);
@@ -169,17 +184,18 @@ const Induction = () => {
     const applied = parseFiltersFromSearchParams(searchParams);
     dispatch(
       inductionList({
-        ...dateParamsFor(applied.date),
+        ...dateParamsFor(resolveDate(applied.date)),
         page: inductionListData?.page || 1,
         type: 'inductionbooking',
         listLimit: inductionListData?.limit || 20,
         search: applied.search,
         status: toBackendStatus(applied.status),
+        ...workingArgs(applied.status, today),
         facilityCode,
       })
     );
     // A status change (undo/cancel) shifts the chip counts too.
-    loadStatusCounts(applied.date, applied.search);
+    loadStatusCounts(resolveDate(applied.date), applied.search);
   };
 
   useEffect(() => {
@@ -200,21 +216,22 @@ const Induction = () => {
     const applied = parseFiltersFromSearchParams(searchParams);
     dispatch(
       inductionList({
-        ...dateParamsFor(applied.date),
+        ...dateParamsFor(resolveDate(applied.date)),
         page: 1,
         type: 'inductionbooking',
         listLimit: inductionListData?.limit || 20,
         search: applied.search,
         status: toBackendStatus(applied.status),
+        ...workingArgs(applied.status, today),
         facilityCode,
       })
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dispatch, searchParams, facilityCode]);
+  }, [dispatch, searchParams, facilityCode, today]);
 
   // Chip counts only depend on the applied Date + Search (+ centre), so a status
   // change alone doesn't refetch them.
-  const appliedDate = searchParams.get('date') ?? '';
+  const appliedDate = resolveDate(searchParams.get('date') ?? '');
   const appliedSearch = searchParams.get('search') ?? '';
   useEffect(() => {
     loadStatusCounts(appliedDate, appliedSearch);
@@ -383,12 +400,13 @@ const Induction = () => {
                   const applied = parseFiltersFromSearchParams(searchParams);
                   dispatch(
                     inductionList({
-                      ...dateParamsFor(applied.date),
+                      ...dateParamsFor(resolveDate(applied.date)),
                       page: inductionListData?.page || 1,
                       type: 'inductionbooking',
                       listLimit: inductionListData?.limit || 20,
                       search: applied.search,
                       status: toBackendStatus(applied.status),
+                      ...workingArgs(applied.status, today),
                       facilityCode,
                     })
                   );
@@ -498,15 +516,24 @@ const Induction = () => {
       inductionListData?.limit,
       updatingBookingCode,
       facilityCode,
+      today,
     ]
   );
 
   return (
     <div className="w-full">
       {/* ── Page Header ─────────────────────────────────────── */}
-      <div className="mb-5 border-b border-gray-100 pb-4">
-        <h1 className="text-[18px] font-bold tracking-tight text-[#21295A]">Induction</h1>
-        <p className="mt-1 text-[12px] font-medium text-gray-400">Manage induction bookings and attendance</p>
+      <div className="mb-5 flex items-center justify-between gap-3 border-b border-gray-100 pb-4">
+        <div>
+          <h1 className="text-[18px] font-bold tracking-tight text-[#21295A]">Induction</h1>
+          <p className="mt-1 text-[12px] font-medium text-gray-400">Manage induction bookings and attendance</p>
+        </div>
+        {/* Completed bookings leave the working list; this toggles a completed-only view. */}
+        <CompletedToggleButton
+          active={filters.status === 'completed'}
+          count={statusCounts.completed}
+          onClick={() => handleChipSelect(filters.status === 'completed' ? WORKING_STATUS : 'completed')}
+        />
       </div>
 
       {/* ── Status chips ────────────────────────────────────── */}
@@ -528,8 +555,9 @@ const Induction = () => {
               kind: 'date',
               key: 'induction-date-filter',
               label: 'Date',
-              value: filters.date,
-              onChange: v => setFilters(prev => ({ ...prev, date: v })),
+              // Empty date = every day (today's bookings are listed first).
+              value: filters.date === ALL_DAYS ? '' : filters.date,
+              onChange: v => setFilters(prev => ({ ...prev, date: v || ALL_DAYS })),
             },
             {
               kind: 'select',
@@ -538,6 +566,7 @@ const Induction = () => {
               value: filters.status,
               onChange: v => setFilters(prev => ({ ...prev, status: v })),
               options: [
+                { value: WORKING_STATUS, label: 'Open (not completed)' },
                 { value: 'all', label: 'All Statuses' },
                 { value: 'pending', label: 'Pending Activation' },
                 { value: 'completed', label: 'Completed' },
@@ -552,7 +581,7 @@ const Induction = () => {
         onApply={applyFilters}
         onReset={() => {
           setFilters(defaultFilters);
-          setSearchParams({ status: 'all' }, { replace: true });
+          setSearchParams({ status: WORKING_STATUS }, { replace: true });
         }}
       />
 
@@ -610,11 +639,12 @@ const Induction = () => {
             dispatch(
               inductionList({
                 page: pageNumber,
-                ...dateParamsFor(filters.date),
+                ...dateParamsFor(resolveDate(filters.date)),
                 type: 'inductionbooking',
                 listLimit: inductionListData?.limit || 20,
                 search: filters.search,
-                status: filters.status === 'pending' ? 'confirmed' : filters.status === 'all' ? '' : filters.status,
+                status: toBackendStatus(filters.status),
+                ...workingArgs(filters.status, today),
                 facilityCode,
               })
             );
@@ -626,11 +656,12 @@ const Induction = () => {
             dispatch(
               inductionList({
                 page: 1,
-                ...dateParamsFor(filters.date),
+                ...dateParamsFor(resolveDate(filters.date)),
                 type: 'inductionbooking',
                 listLimit: rowsPerPage,
                 search: filters.search,
-                status: filters.status === 'pending' ? 'confirmed' : filters.status === 'all' ? '' : filters.status,
+                status: toBackendStatus(filters.status),
+                ...workingArgs(filters.status, today),
                 facilityCode,
               })
             );

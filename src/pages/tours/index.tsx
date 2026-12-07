@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useDispatch, useSelector } from 'react-redux';
 
+import CompletedToggleButton from '../../components/CompletedToggleButton';
 import FilterBar, { FilterBarField } from '../../components/FilterBar';
 import { LoaderSpinner } from '../../components/Loader';
 import StatusChips, { StatusChip } from '../../components/StatusChips';
 import DataTable from '../../components/Table/DataTable';
 import { ColumnDef, TableColumn } from '../../components/Table/types';
+import { useCentreNav } from '../../contexts/CentreNavContext';
 import { useScopedFacilityCode } from '../../hooks/useScopedFacilityCode';
 import { addTourNote, inductionList, updateTourStatus } from '../../store/induction/api';
 import { fetchBookingTotal } from '../../store/induction/counts';
@@ -15,6 +17,7 @@ import { Induction } from '../../store/induction/types';
 import { AppDispatch, RootState } from '../../store/store';
 import { formatDateAsAuthored, formatDateTimeAsAuthored, formatTimeRangeAsAuthored } from '../../utils/dateUtils';
 import { logger } from '../../utils/logger';
+import { ALL_DAYS, resolveWorkingDate, todayInZone } from '../../utils/workingList';
 import { AddLeadModal } from '../waitlist';
 
 /** The backend's `BookingListRequest` rejects a request with neither `date` nor
@@ -26,6 +29,21 @@ import { AddLeadModal } from '../waitlist';
  * silently hiding real past/future tours any time the admin hadn't already
  * set an exact date. */
 const ALL_TIME_RANGE = { startDate: '2000-01-01', endDate: '2099-12-31' };
+
+/** Default view = the working list: every open (not completed) tour, today's first.
+ * (status 'open' means "not completed"; an empty date means every day). */
+const WORKING_STATUS = 'open';
+
+/** Backend status for a UI status value ('open'/'all' = no single status). */
+const toBackendStatus = (status: string): string => {
+  if (status === 'pending') return 'confirmed';
+  if (status === 'all' || status === WORKING_STATUS) return '';
+  return status;
+};
+
+/** Extra list-query args for the working list (soonest slot first, no completed rows). */
+const workingArgs = (status: string, today: string) =>
+  status === WORKING_STATUS ? { excludeCompleted: true, sort: 'todayFirst' as const, today } : {};
 
 const statusMap: Record<string, { label: string; className: string }> = {
   completed: { label: 'Completed', className: 'bg-green-100 text-green-700' },
@@ -41,7 +59,7 @@ const Tours = () => {
 
   const [selectedDate, setSelectedDate] = useState('');
   const [searchFilter, setSearchFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState(WORKING_STATUS);
   // Undo works the same way from either "No Show" or "Cancelled" — fromStatus
   // just drives the confirmation copy, the actual API call is identical either way.
   const [undoConfirm, setUndoConfirm] = useState<{
@@ -62,6 +80,10 @@ const Tours = () => {
   // form with the tour visitor's details so staff don't retype them.
   const [addLeadFor, setAddLeadFor] = useState<Induction | null>(null);
   const facilityCode = useScopedFacilityCode();
+  const { activeCentre } = useCentreNav();
+  // "Today" is the centre's calendar day, not the viewer's.
+  const today = todayInZone(activeCentre?.timezone);
+  const resolveDate = (raw: string) => resolveWorkingDate(raw);
 
   const viewRow = viewBookingCode
     ? (inductionListData.bookings.find(b => b.bookingCode === viewBookingCode) ?? null)
@@ -104,12 +126,15 @@ const Tours = () => {
   const applyFilters = (page = 1, limit = currentLimit, statusOverride?: string) => {
     const effectiveStatus = statusOverride ?? statusFilter;
     // Counts only depend on Date + Search, so skip the refetch when merely paging.
-    if (page === 1) loadStatusCounts(selectedDate, searchFilter);
+    if (page === 1) {
+      loadStatusCounts(resolveDate(selectedDate), searchFilter);
+    }
     // No exact date picked → default to the current month (same range the unified
     // Calendar page shows by default), instead of sending date: '' which the
     // backend rejects outright (previously caused the list to silently show
     // "No tours found" even when a tour existed later this month).
-    const dateParams = selectedDate ? { date: selectedDate } : ALL_TIME_RANGE;
+    const resolvedDate = resolveDate(selectedDate);
+    const dateParams = resolvedDate ? { date: resolvedDate } : ALL_TIME_RANGE;
     dispatch(
       inductionList({
         date: '',
@@ -118,7 +143,8 @@ const Tours = () => {
         type: 'tourbooking',
         listLimit: limit,
         search: searchFilter,
-        status: effectiveStatus === 'pending' ? 'confirmed' : effectiveStatus,
+        status: toBackendStatus(effectiveStatus),
+        ...workingArgs(effectiveStatus, today),
         facilityCode,
       })
     );
@@ -143,7 +169,7 @@ const Tours = () => {
   useEffect(() => {
     applyFilters();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dispatch, facilityCode]);
+  }, [dispatch, facilityCode, today]);
 
   // Live search: apply the Search box on its own, debounced, as the user types
   // — Date/Status still need "Apply Filters".
@@ -333,9 +359,17 @@ const Tours = () => {
   return (
     <div className="w-full">
       {/* ── Page Header ─────────────────────────────────────── */}
-      <div className="mb-5 border-b border-gray-100 pb-4">
-        <h1 className="text-[18px] font-bold tracking-tight text-[#21295A]">Tour List</h1>
-        <p className="mt-1 text-[12px] font-medium text-gray-400">Manage tour bookings and attendance</p>
+      <div className="mb-5 flex items-center justify-between gap-3 border-b border-gray-100 pb-4">
+        <div>
+          <h1 className="text-[18px] font-bold tracking-tight text-[#21295A]">Tour List</h1>
+          <p className="mt-1 text-[12px] font-medium text-gray-400">Manage tour bookings and attendance</p>
+        </div>
+        {/* Completed tours leave the working list; this toggles a completed-only view. */}
+        <CompletedToggleButton
+          active={statusFilter === 'completed'}
+          count={statusCounts.completed}
+          onClick={() => handleChipSelect(statusFilter === 'completed' ? WORKING_STATUS : 'completed')}
+        />
       </div>
 
       {/* ── Status chips ────────────────────────────────────── */}
@@ -357,8 +391,9 @@ const Tours = () => {
               kind: 'date',
               key: 'tour-date-filter',
               label: 'Date',
-              value: selectedDate,
-              onChange: setSelectedDate,
+              // Empty date = every day (today's bookings are listed first).
+              value: selectedDate === ALL_DAYS ? '' : selectedDate,
+              onChange: v => setSelectedDate(v || ALL_DAYS),
             },
             {
               kind: 'select',
@@ -367,6 +402,7 @@ const Tours = () => {
               value: statusFilter,
               onChange: setStatusFilter,
               options: [
+                { value: WORKING_STATUS, label: 'Open (not completed)' },
                 { value: 'all', label: 'All Statuses' },
                 { value: 'pending', label: 'Pending' },
                 { value: 'completed', label: 'Completed' },
@@ -380,7 +416,7 @@ const Tours = () => {
         onReset={() => {
           setSearchFilter('');
           setSelectedDate('');
-          setStatusFilter('all');
+          setStatusFilter(WORKING_STATUS);
           loadStatusCounts('', '');
           dispatch(
             inductionList({
@@ -390,7 +426,8 @@ const Tours = () => {
               type: 'tourbooking',
               listLimit: currentLimit,
               search: '',
-              status: 'all',
+              status: '',
+              ...workingArgs(WORKING_STATUS, today),
               facilityCode,
             })
           );
@@ -718,6 +755,7 @@ const Tours = () => {
             email: addLeadFor.email,
             phone: addLeadFor.phone,
           }}
+          source="tour"
           onAdded={() => setAddLeadFor(null)}
           onClose={() => setAddLeadFor(null)}
         />
