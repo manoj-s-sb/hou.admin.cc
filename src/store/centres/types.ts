@@ -717,12 +717,22 @@ export interface AdminNote {
 }
 
 /** Contact-status pipeline for a waitlist/lead entry — tracks admin follow-up, independent of the free-text admin notes. */
-export type ContactStatus = 'not_contacted' | 'contacted' | 'no_response' | 'converted' | 'not_interested';
+export type ContactStatus =
+  | 'not_contacted'
+  | 'contacted'
+  | 'interested' // Waitlist only
+  | 'call_back_later' // Carries a follow-up date
+  | 'no_response'
+  | 'tour_scheduled' // Enquiries only
+  | 'converted'
+  | 'not_interested';
 
 /** One entry in a waitlist/lead entry's `statusHistory` — who changed the contact status, and when. */
 export interface StatusHistoryEntry {
   id: string;
   status: ContactStatus;
+  /** YYYY-MM-DD — only on an enquiry's "call_back_later" entries. */
+  followUpDate?: string;
   changedByName: string;
   changedById: string | null;
   changedAt: string;
@@ -753,6 +763,8 @@ export interface WaitlistEntry {
   status?: ContactStatus;
   /** Contact-status change log, oldest first. Defaults to [] server-side — never null. */
   statusHistory?: StatusHistoryEntry[];
+  /** YYYY-MM-DD — set only while status is 'call_back_later', otherwise null. */
+  followUpDate?: string | null;
   details?: {
     subscription_code?: string;
     [key: string]: unknown;
@@ -789,6 +801,8 @@ export interface LeadEntry {
   status?: ContactStatus;
   /** Contact-status change log, oldest first. Defaults to [] server-side — never null. */
   statusHistory?: StatusHistoryEntry[];
+  /** YYYY-MM-DD — set only while status is 'call_back_later', otherwise null. */
+  followUpDate?: string | null;
   /** Set on leads added manually via "+ Add Lead" — not present on funnel-tracked leads. */
   name?: string;
   phone?: string;
