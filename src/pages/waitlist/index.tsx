@@ -793,11 +793,14 @@ const WaitlistLeads = () => {
   // numbers stay consecutive). Undefined for a converted entry. Always derived from the
   // original load order — never from the row's index in the sorted/paginated table, so it
   // stays correct whatever Newest/Oldest sort is active.
-  const waitlistPositionOf = (entry: WaitlistEntry): number | undefined => {
-    if (entry.position !== null && entry.position !== undefined) return entry.position;
-    const idx = activeWaitlist.indexOf(entry);
-    return idx === -1 ? undefined : idx + 1;
-  };
+  const waitlistPositionOf = useCallback(
+    (entry: WaitlistEntry): number | undefined => {
+      if (entry.position !== null && entry.position !== undefined) return entry.position;
+      const idx = activeWaitlist.indexOf(entry);
+      return idx === -1 ? undefined : idx + 1;
+    },
+    [activeWaitlist]
+  );
 
   const openWaitlistEntry = (entry: WaitlistEntry) => {
     const typeLabel = entry.subscriptionSrc ? typeMetaFor(typeKeyOf(entry)).label : '—';
@@ -1100,7 +1103,7 @@ const WaitlistLeads = () => {
         ];
       },
     };
-  }, [tab, waitlist, leads, facilityCode, typeFilterOptions]);
+  }, [tab, waitlist, leads, facilityCode, typeFilterOptions, waitlistPositionOf]);
 
   const waitlistColumns: ColumnDef[] = [
     {
