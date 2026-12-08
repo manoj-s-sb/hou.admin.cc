@@ -531,7 +531,6 @@ const Induction = () => {
         {/* Completed bookings leave the working list; this toggles a completed-only view. */}
         <CompletedToggleButton
           active={filters.status === 'completed'}
-          count={statusCounts.completed}
           onClick={() => handleChipSelect(filters.status === 'completed' ? WORKING_STATUS : 'completed')}
         />
       </div>

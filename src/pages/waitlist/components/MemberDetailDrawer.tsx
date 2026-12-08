@@ -20,7 +20,7 @@ export type StatusMeta = Record<ContactStatus, { label: string; className: strin
 // enquiry-only "tour_scheduled" is never offered on the waitlist (see STATUS_ORDER), and
 // the waitlist-only "interested" is never offered on enquiries (see LEAD_STATUS_ORDER).
 export const STATUS_META: StatusMeta = {
-  not_contacted: { label: 'On Waitlist', className: 'border-gray-300 bg-gray-100 text-gray-600' },
+  not_contacted: { label: 'New', className: 'border-gray-300 bg-gray-100 text-gray-600' },
   contacted: { label: 'Contacted', className: 'border-blue-200 bg-blue-50 text-blue-700' },
   interested: { label: 'Interested', className: 'border-indigo-200 bg-indigo-50 text-indigo-700' },
   call_back_later: { label: 'Contact Later', className: 'border-purple-200 bg-purple-50 text-purple-700' },

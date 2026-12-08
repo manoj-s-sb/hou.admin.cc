@@ -367,7 +367,6 @@ const Tours = () => {
         {/* Completed tours leave the working list; this toggles a completed-only view. */}
         <CompletedToggleButton
           active={statusFilter === 'completed'}
-          count={statusCounts.completed}
           onClick={() => handleChipSelect(statusFilter === 'completed' ? WORKING_STATUS : 'completed')}
         />
       </div>

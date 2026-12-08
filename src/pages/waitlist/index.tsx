@@ -91,12 +91,20 @@ const StatusBadge: React.FC<{ status?: ContactStatus; metaMap?: StatusMeta; foll
   const meta = metaMap[key];
   const overdue = key === 'call_back_later' && !!followUpDate && isFollowUpOverdue(followUpDate);
   return (
-    <span className="flex flex-col items-start gap-0.5">
-      <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.className}`}>
+    <span className="flex flex-col items-start gap-1.5">
+      <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${meta.className}`}>
         {meta.label}
       </span>
       {key === 'call_back_later' && followUpDate && (
-        <span className={`text-[11px] font-medium ${overdue ? 'text-red-600' : 'text-gray-500'}`}>
+        <span
+          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${
+            overdue ? 'bg-red-50 text-red-600' : 'bg-gray-100 text-gray-600'
+          }`}
+        >
+          <svg fill="none" height={11} stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" width={11}>
+            <rect height="18" rx="2" width="18" x="3" y="4" />
+            <path d="M16 2v4M8 2v4M3 10h18" />
+          </svg>
           {overdue ? 'Overdue · ' : ''}
           {formatFollowUpDate(followUpDate)}
         </span>
@@ -830,7 +838,7 @@ const WaitlistLeads = () => {
       statusHistory: entry.statusHistory || [],
       followUpDate: entry.followUpDate ?? null,
       fields: [
-        { label: 'Action', value: entry.action ? titleCase(entry.action) : '—' },
+        { label: 'Source', value: entry.action ? titleCase(entry.action) : '—' },
         { label: 'Requested Plan', value: plan ? titleCase(plan) : '—' },
         { label: 'Phone', value: entry.details?.phoneNo || '—' },
         { label: 'Billing Cycle', value: cycle ? titleCase(billingCycleLabel(cycle)) : '—' },
@@ -1072,7 +1080,7 @@ const WaitlistLeads = () => {
     return {
       title: 'Enquiries',
       filename: `enquiries-${facilityCode || 'centre'}`,
-      headers: ['Name', 'Email', 'Phone', 'Action', 'Plan', 'Billing', 'Status', 'Follow-up Date', 'Date'],
+      headers: ['Name', 'Email', 'Phone', 'Source', 'Plan', 'Billing', 'Status', 'Follow-up Date', 'Date'],
       statusOptions: LEAD_STATUS_EXPORT_OPTIONS,
       entries: leads,
       toRow: entry => {
@@ -1245,7 +1253,7 @@ const WaitlistLeads = () => {
     },
     {
       field: 'action',
-      headerName: 'Action',
+      headerName: 'Source',
       flex: 1.3,
       minWidth: 200,
       sortable: false,
@@ -1324,7 +1332,6 @@ const WaitlistLeads = () => {
   ];
 
   const convertedView = tab === 'waitlist' ? waitlistConvertedView : leadsConvertedView;
-  const convertedCount = tab === 'waitlist' ? convertedWaitlist.length : convertedLeads.length;
   const toggleConvertedView = () =>
     tab === 'waitlist' ? setWaitlistConvertedView(v => !v) : setLeadsConvertedView(v => !v);
 
@@ -1386,7 +1393,7 @@ const WaitlistLeads = () => {
             type="button"
             onClick={toggleConvertedView}
           >
-            Converted ({convertedCount})
+            Converted
           </button>
         </div>
       </div>
