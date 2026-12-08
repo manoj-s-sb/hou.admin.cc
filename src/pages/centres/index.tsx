@@ -227,7 +227,7 @@ const CentreManagement: React.FC = () => {
         </div>
         {canManageCentres && (
           <button
-            className="cmx-btn cmx-btn-navy !rounded-xl !px-5 !py-2.5 !text-[16px] !font-semibold"
+            className="cmx-btn cmx-btn-navy !rounded-lg !px-4 !py-2 !text-[13px] !font-semibold"
             type="button"
             onClick={() => setWizardOpen(true)}
           >
