@@ -4,6 +4,7 @@ import FilterBar, { FilterBarField } from '../../components/FilterBar';
 import DataTable from '../../components/Table/DataTable';
 import { TableColumn } from '../../components/Table/types';
 import CreditWalletModal from '../../components/wallet/CreditWalletModal';
+import ExportWalletModal from '../../components/wallet/ExportWalletModal';
 import MemberTransactionsModal from '../../components/wallet/MemberTransactionsModal';
 import endpoints from '../../constants/endpoints';
 import { useScopedFacilityCode } from '../../hooks/useScopedFacilityCode';
@@ -39,6 +40,7 @@ const WalletTransactions = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [isCreditModalOpen, setIsCreditModalOpen] = useState(false);
+  const [isExportOpen, setIsExportOpen] = useState(false);
   const [viewingMember, setViewingMember] = useState<{ userId: string; name: string } | null>(null);
 
   // Same rule as the per-member Add Wallet button (src/pages/members/viewMembers.tsx) —
@@ -158,15 +160,25 @@ const WalletTransactions = () => {
             Every member&apos;s wallet balance at this centre — View opens their full transaction history
           </p>
         </div>
-        <button
-          className="rounded-lg bg-[#21295A] px-4 py-2.5 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#2d3570] disabled:cursor-not-allowed disabled:opacity-40"
-          disabled={!canCredit}
-          title={canCredit ? undefined : 'Only a superadmin can credit a wallet'}
-          type="button"
-          onClick={() => canCredit && setIsCreditModalOpen(true)}
-        >
-          Add Credit
-        </button>
+        <div className="flex items-center gap-2">
+          {/* Anyone who can view this page can export — it only reads (admin credits). */}
+          <button
+            className="rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-[13px] font-semibold text-[#21295A] shadow-sm transition hover:bg-gray-50"
+            type="button"
+            onClick={() => setIsExportOpen(true)}
+          >
+            Export
+          </button>
+          <button
+            className="rounded-lg bg-[#21295A] px-4 py-2.5 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#2d3570] disabled:cursor-not-allowed disabled:opacity-40"
+            disabled={!canCredit}
+            title={canCredit ? undefined : 'Only a superadmin can credit a wallet'}
+            type="button"
+            onClick={() => canCredit && setIsCreditModalOpen(true)}
+          >
+            Add Credit
+          </button>
+        </div>
       </div>
 
       {/* ── Search ──────────────────────────────────────────── */}
@@ -215,6 +227,8 @@ const WalletTransactions = () => {
         onClose={() => setIsCreditModalOpen(false)}
         onCredited={() => fetchPage(page, limit, search)}
       />
+
+      <ExportWalletModal facilityCode={facilityCode} isOpen={isExportOpen} onClose={() => setIsExportOpen(false)} />
 
       <MemberTransactionsModal
         isOpen={!!viewingMember}

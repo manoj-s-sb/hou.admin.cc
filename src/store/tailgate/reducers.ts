@@ -20,11 +20,13 @@ const tailgateSlice = createSlice({
       const limit = raw?.limit ?? 50;
       state.totalPages = limit > 0 ? Math.ceil(state.totalEvents / limit) : 1;
       state.firstDateOffset = raw?.firstDateOffset ?? 0;
+      state.memberViolationCounts = raw?.memberViolationCounts ?? {};
     });
     builder.addCase(fetchTailgateEvents.rejected, (state, action) => {
       state.isLoading = false;
       state.error = (action.payload as string) || 'Failed to fetch tailgate events.';
       state.logs = [];
+      state.memberViolationCounts = {};
     });
     builder.addCase(submitTailgateReview.fulfilled, (state, action) => {
       const { id, review } = action.payload;

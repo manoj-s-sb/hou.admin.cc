@@ -12,12 +12,15 @@ import { countryFlag } from '../centres/constants';
 
 import AllLogsTable from './components/AllLogsTable';
 import LogFilters from './components/LogFilters';
+import MembersTab from './components/MembersTab';
+import MemberViolationsView from './components/MemberViolationsView';
 import ReviewModal from './components/ReviewModal';
 import StatsCards, { TailgateStatCard } from './components/StatsCards';
 import Toast from './components/Toast';
 import UnidentifiedTab from './components/UnidentifiedTab';
 import VideoModal from './components/VideoModal';
 import ViewModal from './components/ViewModal';
+import ViolationLimitBar from './components/ViolationLimitBar';
 import ViolationsTab from './components/ViolationsTab';
 import { DEFAULT_FILTERS, TailgateFilters } from './constants';
 import { getAvatarData, getLogDate, getLogDateVal } from './utils';
@@ -46,11 +49,17 @@ const Tailgate = () => {
   const { facilityCode: routeFacility } = useParams<{ facilityCode?: string }>();
   const isCentreScoped = Boolean(routeFacility);
   const dispatch = useDispatch<AppDispatch>();
-  const { logs, isLoading, stats, totalEvents, totalPages, firstDateOffset } = useSelector(
+  const { logs, isLoading, stats, totalEvents, totalPages, firstDateOffset, memberViolationCounts } = useSelector(
     (state: RootState) => state.tailgate
   );
 
   const [activeTab, setActiveTab] = useState<TailgateTab>('logs');
+  // Violations tab has two views: every member with their violation count ('members', the
+  // default — click one to see theirs), or every violation grouped by person ('all').
+  const [violView, setViolView] = useState<'all' | 'members'>('members');
+  // Bumped after the limit settings are saved so the member counts refetch with the new rule.
+  const [limitRefresh, setLimitRefresh] = useState(0);
+  const [selectedMember, setSelectedMember] = useState<{ userId: string; name: string; total: number } | null>(null);
   // `filters` is the applied layer that actually drives the fetch effects
   // below; `draftFilters` is what the filter bar's inputs are bound to.
   // Member/Name is debounced straight from draft into applied (live search,
@@ -337,7 +346,7 @@ const Tailgate = () => {
             value={centreCode}
             onChange={e => selectCentre(e.target.value)}
           >
-            <option value="">All centres</option>
+            <option value="">All Centres</option>
             {centres.map(c => (
               <option key={c.code} value={c.code}>
                 {countryFlag(c.countryCode)} {c.name}
@@ -448,20 +457,72 @@ const Tailgate = () => {
 
           {/* Violations tab */}
           {activeTab === 'viol' && (
-            <ViolationsTab
-              actors={actors}
-              isLoading={isLoading && !silentRefresh.current}
-              page={page}
-              rowsPerPage={rowsPerPage}
-              totalPages={totalPages}
-              totalRows={totalEvents}
-              onPageChange={setPage}
-              onRowsPerPageChange={(n: number) => {
-                setRowsPerPage(n);
-                setPage(0);
-              }}
-              onVideoClick={setVideoLog}
-            />
+            <>
+              <ViolationLimitBar onSaved={() => setLimitRefresh(n => n + 1)} />
+              {!selectedMember && (
+                <div className="mb-4 inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5">
+                  {(
+                    [
+                      ['members', 'Members'],
+                      ['all', 'All violations'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      className={`rounded-md px-4 py-1.5 text-[12px] font-semibold transition-colors ${
+                        violView === key ? 'bg-white text-[#21295A] shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                      }`}
+                      type="button"
+                      onClick={() => setViolView(key)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {violView === 'all' && (
+                <ViolationsTab
+                  actors={actors}
+                  isLoading={isLoading && !silentRefresh.current}
+                  memberViolationCounts={memberViolationCounts}
+                  page={page}
+                  rowsPerPage={rowsPerPage}
+                  totalPages={totalPages}
+                  totalRows={totalEvents}
+                  onPageChange={setPage}
+                  onRowsPerPageChange={(n: number) => {
+                    setRowsPerPage(n);
+                    setPage(0);
+                  }}
+                  onVideoClick={setVideoLog}
+                />
+              )}
+
+              {violView === 'members' &&
+                (selectedMember ? (
+                  <MemberViolationsView
+                    facilityCode={effectiveFacilityCode}
+                    name={selectedMember.name}
+                    total={selectedMember.total}
+                    userId={selectedMember.userId}
+                    onBack={() => setSelectedMember(null)}
+                    onVideoClick={setVideoLog}
+                  />
+                ) : (
+                  <MembersTab
+                    facilityCode={effectiveFacilityCode}
+                    refreshKey={limitRefresh}
+                    onSelect={(m, total) =>
+                      setSelectedMember({
+                        userId: m.userId,
+                        name: `${m.firstName ?? ''} ${m.lastName ?? ''}`.trim(),
+                        total,
+                      })
+                    }
+                  />
+                ))}
+            </>
           )}
         </div>
       </div>

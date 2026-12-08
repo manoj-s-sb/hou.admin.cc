@@ -82,7 +82,7 @@ const groupsFromBackendSidebar = (): { group: string; items: MenuItem[] }[] => {
   })).filter(g => g.items.length > 0);
 };
 
-import type { CentreApiStatus, FacilitySummary } from '../store/centres/types';
+import type { CentreApiStatus } from '../store/centres/types';
 import type { TailgateStats } from '../store/tailgate/types';
 import type { TicketCounts } from '../store/tickets/types';
 
@@ -129,7 +129,6 @@ const NavInner: React.FC<{ active: boolean; icon: React.ReactNode; label: string
  * (never dispatched to Redux) so it can't disturb the Centre Management page's
  * shared `state.centres`. Each count is independent — a failure leaves the rest.
  *   • Tickets / Incidents → open (non-closed) tickets network-wide
- *   • Centre Management   → total open tailgates + tasks across centres
  *   • Tailgate Logs       → tailgate violations only (all time)
  */
 const useSidebarBadges = (enabled: boolean): Record<string, number> => {
@@ -147,19 +146,6 @@ const useSidebarBadges = (enabled: boolean): Record<string, number> => {
         if (c) next[ROUTES.TICKETS.path] = Math.max(0, (c.total ?? 0) - (c.closed ?? 0));
       } catch {
         /* best-effort — a failed count never blocks the sidebar */
-      }
-      try {
-        const res = await api.post<{ data: { facilities?: FacilitySummary[] } }>(endpoints.centres.centresList, {
-          skip: 0,
-          limit: 200,
-        });
-        const facs = res.data?.data?.facilities ?? [];
-        next[ROUTES.CENTRES.path] = facs.reduce(
-          (sum, f) => sum + (f.stats?.tailgates ?? 0) + (f.stats?.openTasks ?? 0),
-          0
-        );
-      } catch {
-        /* best-effort */
       }
       try {
         const now = new Date();

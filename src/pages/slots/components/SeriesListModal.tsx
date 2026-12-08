@@ -346,7 +346,7 @@ const SeriesListModal = ({ isOpen, facilityCode, lanes, onClose, onChanged }: Se
                             <tr className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
                               <th className="py-2 pr-3">Lane</th>
                               <th className="py-2 pr-3">Status</th>
-                              <th className="py-2 pr-3">Dates reserved</th>
+                              <th className="py-2 pr-3">Dates Reserved</th>
                             </tr>
                           </thead>
                           <tbody>

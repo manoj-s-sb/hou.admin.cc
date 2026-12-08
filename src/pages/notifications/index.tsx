@@ -383,7 +383,7 @@ const Notifications = () => {
               <div className="space-y-5 rounded-lg border border-gray-100 bg-gray-50/60 p-4">
                 <div>
                   <label className={labelClass} htmlFor="compose-subject">
-                    Subject line
+                    Subject Line
                   </label>
                   <input
                     className={fieldClass}
@@ -512,7 +512,7 @@ const Notifications = () => {
               {compose.audience === 'Individual' && (
                 <div className="mt-4">
                   <label className={labelClass} htmlFor="individual-user-search">
-                    Search users
+                    Search Users
                   </label>
                   <div className="relative rounded-lg border border-gray-200 p-2">
                     <div className="mb-1.5 flex flex-wrap gap-1.5">

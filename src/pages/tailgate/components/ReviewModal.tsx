@@ -6,7 +6,7 @@ import endpoints from '../../../constants/endpoints';
 import api from '../../../services';
 import { getMemberships } from '../../../store/memberships/api';
 import { AppDispatch, RootState } from '../../../store/store';
-import { submitTailgateReview } from '../../../store/tailgate/api';
+import { fetchMemberViolationCounts, submitTailgateReview } from '../../../store/tailgate/api';
 import { TailgateLog } from '../../../store/tailgate/types';
 import { getEventDisplayType, getLogDate, getLogStatus, getLogTime } from '../utils';
 
@@ -223,6 +223,56 @@ const ReviewModal = ({ log, onClose, onSave }: ReviewModalProps) => {
 
   const isMember = memberType === 'Member';
 
+  // ── This member's violation record — so the reviewer sees how many are already
+  // on file (all-time, every centre) before adding another. Fetched when a member
+  // id is present; a failed/missing lookup just hides the line (never blocks a save). ──
+  const [recordTotal, setRecordTotal] = useState<number | null>(null);
+  // Counted toward the limit (inside the reset window) and the limit itself, when one is set.
+  const [recordCurrent, setRecordCurrent] = useState<number | null>(null);
+  const [recordLimit, setRecordLimit] = useState<number | null>(null);
+  const [recordLoading, setRecordLoading] = useState(false);
+  const trimmedMemberId = memberId.trim();
+  useEffect(() => {
+    if (!isMember || !trimmedMemberId) {
+      setRecordTotal(null);
+      setRecordCurrent(null);
+      setRecordLimit(null);
+      setRecordLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setRecordLoading(true);
+    const t = setTimeout(() => {
+      dispatch(fetchMemberViolationCounts([trimmedMemberId]))
+        .unwrap()
+        .then(r => {
+          if (cancelled) return;
+          const total = r.counts?.[trimmedMemberId] ?? 0;
+          setRecordTotal(total);
+          setRecordCurrent(r.currentCounts?.[trimmedMemberId] ?? total);
+          setRecordLimit(r.limits?.[trimmedMemberId] ?? null);
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setRecordTotal(null);
+            setRecordCurrent(null);
+            setRecordLimit(null);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setRecordLoading(false);
+        });
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [isMember, trimmedMemberId, dispatch]);
+  // The server total already counts THIS event when it is saved as a violation for this
+  // same member, so work out what the total will be after the current choice is saved.
+  const countedAlready = currentStatus === 'violation' && log.review?.memberId === trimmedMemberId;
+  const totalAfterSave = recordTotal !== null ? recordTotal - (countedAlready ? 1 : 0) + (isViolation ? 1 : 0) : null;
+
   const handleSave = async () => {
     setValidationError('');
     setIsSubmitting(true);
@@ -348,7 +398,7 @@ const ReviewModal = ({ log, onClose, onSave }: ReviewModalProps) => {
                     className="text-[11px] font-semibold uppercase tracking-wider text-gray-400"
                     htmlFor="rv-search"
                   >
-                    Find member
+                    Find Member
                   </label>
                   {memberSelected && (
                     <button
@@ -484,6 +534,34 @@ const ReviewModal = ({ log, onClose, onSave }: ReviewModalProps) => {
                       ))}
                     </select>
                   </div>
+                </div>
+              )}
+
+              {/* This member's violation record */}
+              {isMember && trimmedMemberId && (recordLoading || recordTotal !== null) && (
+                <div className="flex items-center justify-between rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-[12px] text-gray-600">
+                  {recordTotal !== null && totalAfterSave !== null ? (
+                    <>
+                      <span>
+                        Violations on record: <b className="text-gray-900">{recordTotal}</b>
+                        <span className="text-gray-400"> (all centres, all time)</span>
+                      </span>
+                      <span className="flex items-center gap-3">
+                        {recordLimit !== null && recordCurrent !== null && (
+                          <span
+                            className={`font-semibold ${recordCurrent >= recordLimit ? 'text-red-600' : 'text-gray-600'}`}
+                          >
+                            Counts toward limit: {recordCurrent} of {recordLimit}
+                          </span>
+                        )}
+                        {totalAfterSave !== recordTotal && (
+                          <span className="font-semibold text-red-600">After saving: {totalAfterSave}</span>
+                        )}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-gray-400">Checking violation record…</span>
+                  )}
                 </div>
               )}
 

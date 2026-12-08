@@ -53,7 +53,7 @@ const isReadRequest = (config: AxiosError['config']): boolean => {
   const method = (config?.method ?? 'get').toLowerCase();
   if (method === 'get') return true;
   const url = (config?.url ?? '').toLowerCase();
-  if (/\/(list|details|config|search|stats|counts)(\?|$)/.test(url)) return true;
+  if (/\/(list|details|config|search|stats|counts|export)(\?|$)/.test(url)) return true;
   if (method === 'post' && config?.data) {
     try {
       const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data;

@@ -12,6 +12,7 @@ import { num } from '../../utils/format';
 import { dynamicPlanCountryChips } from '../centres/constants';
 
 import PlanDrawer from './components/PlanDrawer';
+import PlanTableScroll from './components/PlanTableScroll';
 import { CURRENCIES, SLOT_DURATION_MINUTES, type CurrencyOption } from './constants';
 
 import type { MembershipPlan } from '../../store/memberships/types';
@@ -19,7 +20,7 @@ import type { MembershipPlan } from '../../store/memberships/types';
 type PlanTab = 'fortnightly' | 'annual' | 'booking' | 'guests';
 
 const TABS: { key: PlanTab; label: string }[] = [
-  { key: 'fortnightly', label: 'Fortnightly Plans' },
+  { key: 'fortnightly', label: 'Every 2 Weeks Plans' },
   { key: 'annual', label: 'Annual Plans' },
   { key: 'booking', label: 'Booking & Access' },
   { key: 'guests', label: 'Guest Charges' },
@@ -75,9 +76,16 @@ const Pill: React.FC<{ tone: 'green' | 'red' | 'blue' | 'amber' | 'gray' | 'navy
   </span>
 );
 
+// Plan comparison tables: every plan column keeps at least this width (so adding plans scrolls
+// the table sideways instead of squashing the text), and the first "Feature" column stays put
+// while the plan columns scroll (see PlanTableScroll).
+const COL_MIN = 'min-w-[170px]';
+// A thin divider on the fixed column's right edge — shown ONLY while the table is scrolled sideways.
+const STICKY_EDGE = 'group-data-[scrolled=true]:shadow-[inset_-1px_0_0_#e5e7eb]';
+
 const FeatureLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <td
-    className="border-b border-gray-100 px-3.5 py-[11px] align-middle"
+    className={`sticky left-0 z-[1] border-b border-gray-100 bg-white px-3.5 py-[11px] align-middle ${COL_MIN} ${STICKY_EDGE}`}
     style={{ color: 'var(--sub)', fontWeight: 500 }}
   >
     {children}
@@ -103,13 +111,15 @@ const SlotsCell: React.FC<{ plan: MembershipPlan; suffix?: string }> = ({ plan, 
 const PlanHead: React.FC<{ plans: MembershipPlan[] }> = ({ plans }) => (
   <thead>
     <tr>
-      <th className="border-b border-cmx-border bg-gray-50 px-3.5 py-2.5 text-left text-[10.5px] font-semibold uppercase tracking-[0.04em] text-sub">
+      <th
+        className={`sticky left-0 z-[2] border-b border-cmx-border bg-gray-50 px-3.5 py-2.5 text-left text-[10.5px] font-semibold uppercase tracking-[0.04em] text-sub ${COL_MIN} ${STICKY_EDGE}`}
+      >
         Feature
       </th>
       {plans.map(p => (
         <th
           key={p.id}
-          className={`border-b border-cmx-border px-3.5 py-2.5 text-left text-[10.5px] font-semibold uppercase tracking-[0.04em] text-sub ${p.status === 'archived' ? 'bg-gray-100' : 'bg-gray-50'}`}
+          className={`border-b border-cmx-border px-3.5 py-2.5 text-left text-[10.5px] font-semibold uppercase tracking-[0.04em] text-sub ${COL_MIN} ${p.status === 'archived' ? 'bg-gray-100' : 'bg-gray-50'}`}
           style={{ color: p.status === 'archived' ? undefined : p.colour }}
         >
           {p.name}
@@ -158,7 +168,7 @@ const MembershipPlans: React.FC = () => {
   // code change needed.
   const existingCentres = useSelector((state: RootState) => state.centres.facilities);
   const planRegionFilters = useMemo(
-    () => [{ code: 'all', label: 'All centres' }, ...dynamicPlanCountryChips(existingCentres).slice(1)],
+    () => [{ code: 'all', label: 'All Centres' }, ...dynamicPlanCountryChips(existingCentres).slice(1)],
     [existingCentres]
   );
 
@@ -386,12 +396,12 @@ const FortnightlyTab: React.FC<{
       Cancellation notice: 2 weeks.
     </div>
     */}
-    <div className="overflow-x-auto rounded-[10px] border border-cmx-border bg-white" style={{ marginBottom: 20 }}>
-      <table className="w-full border-collapse text-[13px]">
+    <PlanTableScroll style={{ marginBottom: 20 }}>
+      <table className="w-full border-separate border-spacing-0 text-[13px]">
         <PlanHead plans={plans} />
         <tbody>
           <tr>
-            <FeatureLabel>Fortnightly Price</FeatureLabel>
+            <FeatureLabel>Every 2 Weeks Price</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 <strong>{money(p.fortnightlyPrice, currency, rateOf(p.currency))}</strong>
@@ -415,13 +425,13 @@ const FortnightlyTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Slots per fortnightly cycle</FeatureLabel>
+            <FeatureLabel>Slots per Cycle (Every 2 Weeks)</FeatureLabel>
             {plans.map(p => (
               <SlotsCell key={p.id} plan={p} />
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Carryover per cycle</FeatureLabel>
+            <FeatureLabel>Carryover per Cycle</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 {p.carryover > 0 ? `Up to ${p.carryover} unused → next cycle` : <Pill tone="gray">No</Pill>}
@@ -429,7 +439,7 @@ const FortnightlyTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Max accumulated (carry cap)</FeatureLabel>
+            <FeatureLabel>Max Accumulated (Carry Cap)</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 {p.carryCap > 0 ? <strong>{p.carryCap} slots max</strong> : <Pill tone="gray">N/A</Pill>}
@@ -437,7 +447,7 @@ const FortnightlyTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Extra session purchase</FeatureLabel>
+            <FeatureLabel>Extra Session Purchase</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 {p.extraSessionEnabled ? (
@@ -501,7 +511,7 @@ const FortnightlyTab: React.FC<{
           </tr>
         </tbody>
       </table>
-    </div>
+    </PlanTableScroll>
     <div
       style={{
         background: '#e6f4f4',
@@ -531,12 +541,12 @@ const AnnualTab: React.FC<{
       <span className="h-[7px] w-[7px] rounded-full bg-cmx-blue" />
       Pricing
     </div>
-    <div className="overflow-x-auto rounded-[10px] border border-cmx-border bg-white" style={{ marginBottom: 20 }}>
-      <table className="w-full border-collapse text-[13px]">
+    <PlanTableScroll style={{ marginBottom: 20 }}>
+      <table className="w-full border-separate border-spacing-0 text-[13px]">
         <PlanHead plans={plans} />
         <tbody>
           <tr>
-            <FeatureLabel>Annual Price (billed once)</FeatureLabel>
+            <FeatureLabel>Annual Price (Billed Once)</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 {/* MP-8: a plan with no annual option shows "Not offered", never
@@ -546,7 +556,7 @@ const AnnualTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Equiv. per fortnight</FeatureLabel>
+            <FeatureLabel>Equiv. per 2 Weeks</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)} style={{ color: 'var(--sub)', fontSize: 12 }}>
                 {p.offersAnnual ? `~${money(p.annualPrice / 26, currency, rateOf(p.currency))}` : '—'}
@@ -554,7 +564,7 @@ const AnnualTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Savings vs fortnightly</FeatureLabel>
+            <FeatureLabel>Savings vs Every 2 Weeks</FeatureLabel>
             {plans.map(p => {
               const yearly = p.fortnightlyPrice * 26;
               const pct = p.offersAnnual && yearly > 0 ? Math.round((1 - p.annualPrice / yearly) * 100) : 0;
@@ -583,24 +593,24 @@ const AnnualTab: React.FC<{
           </tr>
         </tbody>
       </table>
-    </div>
+    </PlanTableScroll>
 
     <div className="flex items-center gap-2 text-sm font-bold text-navy" style={{ marginBottom: 10 }}>
       <span className="h-[7px] w-[7px] rounded-full bg-cmx-blue" />
-      Slot Booking Limits (per fortnightly cycle — same as fortnightly plan)
+      Slot Booking Limits (per 2-week cycle — same as the Every 2 Weeks plan)
     </div>
-    <div className="overflow-x-auto rounded-[10px] border border-cmx-border bg-white" style={{ marginBottom: 20 }}>
-      <table className="w-full border-collapse text-[13px]">
+    <PlanTableScroll style={{ marginBottom: 20 }}>
+      <table className="w-full border-separate border-spacing-0 text-[13px]">
         <PlanHead plans={plans} />
         <tbody>
           <tr>
-            <FeatureLabel>Slots per fortnightly cycle</FeatureLabel>
+            <FeatureLabel>Slots per Cycle (Every 2 Weeks)</FeatureLabel>
             {plans.map(p => (
               <SlotsCell key={p.id} plan={p} />
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Daily booking limit</FeatureLabel>
+            <FeatureLabel>Daily Booking Limit</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 {p.dailyBookingLimit} per day
@@ -608,7 +618,7 @@ const AnnualTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Carryover per cycle</FeatureLabel>
+            <FeatureLabel>Carryover per Cycle</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 {p.carryover > 0 ? `Up to ${p.carryover} unused → next cycle` : <Pill tone="gray">No</Pill>}
@@ -616,7 +626,7 @@ const AnnualTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Max active future bookings</FeatureLabel>
+            <FeatureLabel>Max Active Future Bookings</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 {p.maxFutureBookings}
@@ -624,7 +634,7 @@ const AnnualTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Advance booking window</FeatureLabel>
+            <FeatureLabel>Advance Booking Window</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 {p.advanceWindowDays} days
@@ -632,7 +642,7 @@ const AnnualTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Extra session purchase</FeatureLabel>
+            <FeatureLabel>Extra Session Purchase</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 <span
@@ -648,7 +658,7 @@ const AnnualTab: React.FC<{
             ))}
           </tr>
           <tr>
-            <FeatureLabel>Peak hours access</FeatureLabel>
+            <FeatureLabel>Peak Hours Access</FeatureLabel>
             {plans.map(p => (
               <td key={p.id} className={tdFor(p.status)}>
                 {p.peakAccess ? <Pill tone="green">Yes</Pill> : <Pill tone="red">No</Pill>}
@@ -672,7 +682,7 @@ const AnnualTab: React.FC<{
           </tr>
         </tbody>
       </table>
-    </div>
+    </PlanTableScroll>
 
     <div
       style={{
@@ -691,12 +701,12 @@ const AnnualTab: React.FC<{
       </div>
       <div style={{ marginTop: 4 }}>
         Example — Premium annual member with 2 carried slots: effective limit = 7 + 2 ={' '}
-        <strong style={{ color: 'var(--navy)' }}>9 slots</strong> that fortnight (capped at 7 + 4 max = 11 absolute
+        <strong style={{ color: 'var(--navy)' }}>9 slots</strong> in those 2 weeks (capped at 7 + 4 max = 11 absolute
         max).
       </div>
       <div style={{ marginTop: 4 }}>
         Example — Standard annual with 1 carried: effective limit = 3 + 1 ={' '}
-        <strong style={{ color: 'var(--navy)' }}>4 slots</strong> that fortnight.
+        <strong style={{ color: 'var(--navy)' }}>4 slots</strong> in those 2 weeks.
       </div>
     </div>
   </div>
@@ -752,13 +762,13 @@ const BookingAccessTab: React.FC<{ plans: MembershipPlan[] }> = ({ plans }) => {
         <span className="h-[7px] w-[7px] rounded-full bg-cmx-blue" />
         Booking Rules (per plan)
       </div>
-      <div className="overflow-x-auto rounded-[10px] border border-cmx-border bg-white" style={{ marginBottom: 20 }}>
-        <table className="w-full border-collapse text-[13px]">
+      <PlanTableScroll style={{ marginBottom: 20 }}>
+        <table className="w-full border-separate border-spacing-0 text-[13px]">
           <thead>
             <tr>
-              <th className={th}>Rule</th>
+              <th className={`${th} sticky left-0 z-[2] ${COL_MIN} ${STICKY_EDGE}`}>Rule</th>
               {rows.map(r => (
-                <th key={r.plan.id} className={th}>
+                <th key={r.plan.id} className={`${th} ${COL_MIN}`}>
                   {r.plan.name}
                 </th>
               ))}
@@ -777,7 +787,7 @@ const BookingAccessTab: React.FC<{ plans: MembershipPlan[] }> = ({ plans }) => {
             ))}
           </tbody>
         </table>
-      </div>
+      </PlanTableScroll>
     </div>
   );
 };
@@ -795,7 +805,7 @@ const humanizeKey = (key: string): string =>
         .replace(/([A-Z])/g, ' $1')
         .replace(/[_-]+/g, ' ')
         // Backend field is misspelled "Frothnightly" — show it correctly.
-        .replace(/frothnightly/i, 'fortnightly')
+        .replace(/frothnightly|fortnightly/i, 'every 2 weeks')
         .replace(/\bPct\b/i, '(%)')
         .replace(/^./, c => c.toUpperCase())
         .trim()
@@ -899,7 +909,7 @@ const GuestChargesTab: React.FC<{ plans: MembershipPlan[]; currency: CurrencyOpt
           <tr>
             <th className={th}>Feature</th>
             <th className={th}>Network Default</th>
-            <th className={th}>Configurable Per Centre?</th>
+            <th className={th}>Configurable Per Centre</th>
             <th className={th}>Notes</th>
           </tr>
         </thead>

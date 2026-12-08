@@ -3,13 +3,13 @@ import React, { useState } from 'react';
 import { PDFViewer } from '@react-pdf/renderer';
 import { toast } from 'react-hot-toast';
 
-import { downloadReportPdf } from './exportMembershipPdf';
-import MembershipReportPdf from './MembershipReportPdf';
+import { downloadReportPdf } from './exportReportPdf';
+import ReportPdf from './ReportPdf';
 
-import type { PdfReportData } from './reportPdfData';
+import type { PdfBundle } from './reportPdfData';
 
 interface Props {
-  data: PdfReportData;
+  data: PdfBundle;
   onClose: () => void;
 }
 
@@ -35,10 +35,17 @@ const PdfPreviewModal: React.FC<Props> = ({ data, onClose }) => {
           <div>
             <h2 className="text-[15px] font-bold text-[#21295A]">Report Preview</h2>
             <p className="text-[11.5px] text-gray-400">
-              {data.title} · {data.periodLabel}
+              {data.header.title} · {data.header.scope} · {data.header.periodLabel}
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              className="rounded-lg border border-gray-200 px-4 py-2 text-[12px] font-semibold text-gray-600 transition hover:bg-gray-50"
+              type="button"
+              onClick={onClose}
+            >
+              ← Back to edit
+            </button>
             <button
               className="rounded-lg bg-[#21295A] px-4 py-2 text-[12px] font-semibold text-white transition hover:bg-[#2d3570] disabled:opacity-50"
               disabled={downloading}
@@ -60,7 +67,7 @@ const PdfPreviewModal: React.FC<Props> = ({ data, onClose }) => {
 
         <div className="flex-1 bg-gray-100">
           <PDFViewer height="100%" showToolbar={false} style={{ border: 'none' }} width="100%">
-            <MembershipReportPdf data={data} />
+            <ReportPdf bundle={data} />
           </PDFViewer>
         </div>
       </div>

@@ -7,8 +7,8 @@ import { ConflictItem } from '../../../store/recurringBlocks/types';
 import { handleApiError } from '../../../utils/errorUtils';
 
 const CONFLICT_BADGE: Record<string, { label: string; cls: string }> = {
-  member: { label: 'Member booking', cls: 'bg-red-50 text-red-700 border-red-200' },
-  coach: { label: 'Coach booking', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+  member: { label: 'Member Booking', cls: 'bg-red-50 text-red-700 border-red-200' },
+  coach: { label: 'Coach Booking', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
 };
 
 interface ConflictsModalProps {

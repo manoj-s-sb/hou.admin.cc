@@ -113,7 +113,7 @@ export const MENU_GROUPS: MenuGroup[] = [
       {
         // Global task library — define tasks once; scheduling/execution happens per centre.
         path: ROUTES.MAINTENANCE.path,
-        label: 'Maintenance & Tasks',
+        label: 'Maintenance / Tasks',
         icon: '/assets/maintenance.svg',
         module: ACCESS_SCOPES.maintenance,
       },

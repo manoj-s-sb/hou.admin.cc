@@ -539,7 +539,7 @@ const Maintenance: React.FC = () => {
     <div className="space-y-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-[20px] font-bold text-[#21295A]">Maintenance Tasks</h1>
+          <h1 className="text-[20px] font-bold text-[#21295A]">Maintenance / Tasks</h1>
           <p className="mt-0.5 text-[13px] text-gray-500">
             {isCentre
               ? 'Browse the task library, schedule tasks for this centre, mark them done, and flag issues.'

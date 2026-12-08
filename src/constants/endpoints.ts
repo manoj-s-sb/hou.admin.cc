@@ -102,6 +102,10 @@ const endpoints = {
     createEvent: `${API_PREFIX}/admin/tailgate/events`,
     review: `${API_PREFIX}/admin/tailgate/review`,
     stats: `${API_PREFIX}/admin/tailgate/stats`,
+    memberViolationCounts: `${API_PREFIX}/admin/tailgate/member-violation-counts`,
+    settings: `${API_PREFIX}/admin/tailgate/settings`,
+    settingsUpdate: `${API_PREFIX}/admin/tailgate/settings/update`,
+    memberLimit: `${API_PREFIX}/admin/tailgate/settings/member-limit`,
   },
   staff: {
     config: `${API_PREFIX}/admin/staff/config`,
@@ -212,6 +216,9 @@ const endpoints = {
   wallets: {
     // POST — every filter optional; {} returns the newest page across all members.
     transactionsList: `${API_PREFIX}/admin/wallets/transactions/list`,
+    // POST { facilityCode?, startDate?, endDate? } — every ADMIN CREDIT in the period + a summary,
+    // for the Export button. A read: anyone who can view Wallet Transactions can call it.
+    transactionsExport: `${API_PREFIX}/admin/wallets/transactions/export`,
     // POST { userIds: string[] } (max 100) — real balances for a page of members
     // already resolved elsewhere (the Members list), not a search of its own.
     balances: `${API_PREFIX}/admin/wallets/balances`,

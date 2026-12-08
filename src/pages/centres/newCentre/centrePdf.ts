@@ -21,7 +21,7 @@ const toNum = (v: number | string | ''): number => {
 const row = (k: string, v: unknown): string =>
   `<tr><td class="k">${esc(k)}</td><td class="v">${esc(v) || '—'}</td></tr>`;
 
-export function downloadCentrePdf(s: WizardState, catalogue: PlanMeta[]): boolean {
+export function downloadCentrePdf(s: WizardState, catalogue: PlanMeta[], currencySymbol = '$'): boolean {
   const capacity = toNum(s.overallCapacity);
   const foundation = toNum(s.foundationPool);
   const country = COUNTRIES.find(c => c.code === s.country)?.label || s.country;
@@ -39,8 +39,8 @@ export function downloadCentrePdf(s: WizardState, catalogue: PlanMeta[]): boolea
       const meta = catalogue.find(m => m.id === p.planId);
       return `<tr>
         <td>${esc(meta?.name ?? p.planId)}</td>
-        <td>$${esc(p.fortnightlyPrice)}</td>
-        <td>${p.offersAnnual ? `$${esc(p.annualPrice)}` : 'Not offered'}</td>
+        <td>${esc(currencySymbol)}${esc(p.fortnightlyPrice)}</td>
+        <td>${p.offersAnnual ? `${esc(currencySymbol)}${esc(p.annualPrice)}` : 'Not offered'}</td>
         <td>${esc(p.allocatedSlots)}</td>
         <td>${p.isFoundationEligible ? 'Yes' : 'No'}</td>
       </tr>`;
@@ -53,8 +53,8 @@ export function downloadCentrePdf(s: WizardState, catalogue: PlanMeta[]): boolea
           f =>
             `<li><strong>${esc(f.name)}</strong> — ${esc(
               f.type === 'gaming'
-                ? `${f.psUnits ?? 0} units · $${f.chargePerHour ?? 0}/hr · ${f.openTime}–${f.closeTime}`
-                : `$${f.fortnightlyPrice}/slot · ${f.slotDuration} · ${f.openTime}–${f.closeTime}`
+                ? `${f.psUnits ?? 0} units · ${currencySymbol}${f.chargePerHour ?? 0}/hr · ${f.openTime}–${f.closeTime}`
+                : `${currencySymbol}${f.fortnightlyPrice}/slot · ${f.slotDuration} · ${f.openTime}–${f.closeTime}`
             )}</li>`
         )
         .join('')
@@ -111,7 +111,7 @@ export function downloadCentrePdf(s: WizardState, catalogue: PlanMeta[]): boolea
   <table class="grid">
     ${row('Overall Capacity', capacity || '—')}
     ${row('Foundation Pool', foundation || '—')}
-    ${row('Lanes', `${toNum(s.battingLanes)} batting · ${toNum(s.bowlingLanes)} bowling · ${toNum(s.multipurposeLanes)} multi`)}
+    ${row('Lanes', `${toNum(s.battingLanes)} batting · ${toNum(s.multipurposeLanes)} hybrid`)}
     ${row('Slot Duration', `${s.slotDurationMinutes} min`)}
     ${row('Booking Window', `${s.advanceBookingWindowDays} days`)}
     ${row('Facilities', s.facilities.join(', '))}
@@ -122,7 +122,7 @@ export function downloadCentrePdf(s: WizardState, catalogue: PlanMeta[]): boolea
 
   <h2>Membership Plans & Allocation</h2>
   <table class="plans">
-    <thead><tr><th>Plan</th><th>Fortnightly</th><th>Annual</th><th>Slots</th><th>Foundation?</th></tr></thead>
+    <thead><tr><th>Plan</th><th>Every 2 Weeks</th><th>Annual</th><th>Slots</th><th>Foundation?</th></tr></thead>
     <tbody>${planRows || '<tr><td colspan="5">No plans enabled.</td></tr>'}</tbody>
   </table>
 </body>

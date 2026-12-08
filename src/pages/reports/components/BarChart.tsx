@@ -1,16 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
-import {
-  Bar,
-  CartesianGrid,
-  Cell,
-  Legend,
-  BarChart as ReBarChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { Bar, CartesianGrid, Cell, BarChart as ReBarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 export interface BarSeries {
   key: string;
@@ -80,13 +70,46 @@ const axisStyle = { fontSize: '12px', fontWeight: 600 } as const;
 // Truncate long category labels so every tick fits (full value stays in the tooltip).
 const truncate = (s: string, n = 15): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-// Past this many categories, horizontal labels at `interval={0}` run into each
-// other (e.g. 6 centre names, or 12+ months on "This year") — rotate instead.
-const ROTATE_THRESHOLD = 5;
+// "Dec 2025" style month labels (the Membership Growth chart) are drawn on two
+// short lines — month, then the year only where it changes — so 13+ months fit
+// side by side without rotating.
+const MONTH_RE = /^([A-Za-z]{3,9})\s+(\d{4})$/;
+const isMonthLabel = (v: unknown): boolean => MONTH_RE.test(String(v ?? ''));
 
-/* eslint-disable-next-line @typescript-eslint/no-explicit-any -- recharts injects x/y/payload */
-const CategoryTick = ({ x, y, payload, rotate }: any) =>
-  rotate ? (
+// Rough rendered width of one category label (11px semi-bold ≈ 6.3px / char).
+const CHAR_PX = 6.3;
+const labelWidth = (labels: string[], monthMode: boolean): number =>
+  monthMode ? 3 * CHAR_PX : Math.min(Math.max(...labels.map(l => l.length), 1), 15) * CHAR_PX;
+
+// Plot-area padding recharts leaves for the Y axis + margins — subtracted from the
+// container width before deciding whether labels fit.
+const PLOT_PADDING = 56;
+
+/* eslint-disable-next-line @typescript-eslint/no-explicit-any -- recharts injects x/y/payload/index */
+const CategoryTick = ({ x, y, payload, index, rotate, monthMode, data, xKey }: any) => {
+  const raw = String(payload?.value ?? '');
+  if (monthMode && !rotate) {
+    const m = MONTH_RE.exec(raw);
+    if (m) {
+      const [, monthName, year] = m;
+      const month = monthName.slice(0, 3);
+      // Show the year under the first month and wherever the year changes — enough to
+      // read the timeline without repeating it 13 times.
+      const prev = index > 0 ? MONTH_RE.exec(String(data?.[index - 1]?.[xKey] ?? '')) : null;
+      const showYear = index === 0 || !prev || prev[2] !== year;
+      return (
+        <text fill="#6b7280" fontSize={11} fontWeight={600} textAnchor="middle" x={x} y={y + 12}>
+          <tspan x={x}>{month}</tspan>
+          {showYear && (
+            <tspan dy={13} fill="#9ca3af" fontSize={10} x={x}>
+              {year}
+            </tspan>
+          )}
+        </text>
+      );
+    }
+  }
+  return rotate ? (
     <text
       fill="#6b7280"
       fontSize={11}
@@ -94,13 +117,30 @@ const CategoryTick = ({ x, y, payload, rotate }: any) =>
       textAnchor="end"
       transform={`translate(${x},${y + 6}) rotate(-35)`}
     >
-      {truncate(String(payload?.value ?? ''), 18)}
+      {truncate(raw, 18)}
     </text>
   ) : (
     <text fill="#6b7280" fontSize={11} fontWeight={600} textAnchor="middle" x={x} y={y + 12}>
-      {truncate(String(payload?.value ?? ''))}
+      {truncate(raw)}
     </text>
   );
+};
+
+// Legend drawn in series order (New, then Cancelled) with colour swatches, placed
+// ABOVE the plot so it can never collide with the X-axis labels.
+const SeriesLegend: React.FC<{ bars: BarSeries[] }> = ({ bars }) => (
+  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 16, padding: '0 8px 4px', fontSize: 12 }}>
+    {bars.map(b => (
+      <span
+        key={b.key}
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, color: '#374151' }}
+      >
+        <span style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: b.color, display: 'inline-block' }} />
+        {b.name}
+      </span>
+    ))}
+  </div>
+);
 
 const BarChart: React.FC<BarChartProps> = ({
   data,
@@ -112,41 +152,79 @@ const BarChart: React.FC<BarChartProps> = ({
   showValueLabels = false,
   hideZeroSeriesInTooltip = false,
 }) => {
-  const rotate = data.length > ROTATE_THRESHOLD;
+  // Measure the chart so labels are rotated only when they truly don't fit
+  // (instead of by a fixed category count, which rotated 13 short month labels).
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return undefined;
+    setWidth(el.clientWidth);
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(entries => setWidth(Math.round(entries[0].contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const labels = data.map(d => String(d?.[xKey] ?? ''));
+  const monthMode = labels.length > 0 && labels.every(isMonthLabel);
+  const perCategory = width ? (width - PLOT_PADDING) / Math.max(labels.length, 1) : Infinity;
+  const rotate = perCategory < labelWidth(labels, monthMode) + 8;
+  const grouped = bars.length > 1 && !bars.some(b => b.stackId);
+
   return (
-    <ResponsiveContainer height={height} width="100%">
-      <ReBarChart data={data} margin={{ top: 16, right: 8, left: -8, bottom: rotate ? 28 : 0 }}>
-        <CartesianGrid stroke="#f0f0f0" strokeDasharray="3 3" vertical={false} />
-        <XAxis
-          dataKey={xKey}
-          interval={0}
-          stroke="#6b7280"
-          style={axisStyle}
-          tick={<CategoryTick rotate={rotate} />}
-          tickLine={false}
-        />
-        <YAxis allowDecimals={false} stroke="#6b7280" style={axisStyle} tickLine={false} />
-        <Tooltip
-          content={hideZeroSeriesInTooltip ? <NonZeroTooltip /> : undefined}
-          contentStyle={tooltipStyle}
-          cursor={{ fill: 'rgba(99,102,241,0.06)' }}
-        />
-        {showLegend && bars.length > 1 && <Legend wrapperStyle={{ fontSize: '13px', fontWeight: 600 }} />}
-        {bars.map(series => (
-          <Bar
-            key={series.key}
-            dataKey={series.key}
-            fill={series.color}
-            label={showValueLabels ? { position: 'top', fontSize: 11, fill: '#6b7280' } : undefined}
-            name={series.name}
-            radius={series.stackId ? [0, 0, 0, 0] : [6, 6, 0, 0]}
-            stackId={series.stackId}
-          >
-            {colorByPoint && data.map((entry, i) => <Cell key={i} fill={entry.color || series.color} />)}
-          </Bar>
-        ))}
-      </ReBarChart>
-    </ResponsiveContainer>
+    <div ref={wrapRef} style={{ width: '100%' }}>
+      {showLegend && bars.length > 1 && <SeriesLegend bars={bars} />}
+      <ResponsiveContainer height={height} width="100%">
+        <ReBarChart
+          barCategoryGap={grouped ? '22%' : '10%'}
+          barGap={grouped ? 3 : 0}
+          data={data}
+          margin={{ top: 16, right: 8, left: -8, bottom: rotate ? 28 : 0 }}
+        >
+          <CartesianGrid stroke="#f0f0f0" strokeDasharray="3 3" vertical={false} />
+          <XAxis
+            dataKey={xKey}
+            height={rotate ? 64 : monthMode ? 44 : 30}
+            interval={0}
+            stroke="#6b7280"
+            style={axisStyle}
+            tick={<CategoryTick data={data} monthMode={monthMode} rotate={rotate} xKey={xKey} />}
+            tickLine={false}
+          />
+          <YAxis allowDecimals={false} stroke="#6b7280" style={axisStyle} tickLine={false} />
+          <Tooltip
+            content={hideZeroSeriesInTooltip ? <NonZeroTooltip /> : undefined}
+            contentStyle={tooltipStyle}
+            cursor={{ fill: 'rgba(99,102,241,0.06)' }}
+          />
+          {bars.map(series => (
+            <Bar
+              key={series.key}
+              dataKey={series.key}
+              fill={series.color}
+              label={
+                showValueLabels
+                  ? {
+                      position: 'top',
+                      fontSize: 11,
+                      fill: '#6b7280',
+                      // Empty months would otherwise print a row of "0"s.
+                      formatter: (v: unknown) => (Number(v) > 0 ? String(v) : ''),
+                    }
+                  : undefined
+              }
+              maxBarSize={grouped ? 26 : 56}
+              name={series.name}
+              radius={series.stackId ? [0, 0, 0, 0] : [6, 6, 0, 0]}
+              stackId={series.stackId}
+            >
+              {colorByPoint && data.map((entry, i) => <Cell key={i} fill={entry.color || series.color} />)}
+            </Bar>
+          ))}
+        </ReBarChart>
+      </ResponsiveContainer>
+    </div>
   );
 };
 

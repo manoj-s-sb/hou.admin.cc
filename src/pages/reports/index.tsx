@@ -1,6 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 
-import { toast } from 'react-hot-toast';
 import { useDispatch, useSelector } from 'react-redux';
 
 import { getLocalUser } from '../../constants/user';
@@ -15,7 +14,7 @@ import OverviewTab from './tabs/OverviewTab';
 import SessionsTab from './tabs/SessionsTab';
 import UtilisationTab from './tabs/UtilisationTab';
 
-import type { PdfReportData } from './pdf/reportPdfData';
+import type { PdfBundle } from './pdf/reportPdfData';
 import type { FacilitySummary } from '../../store/centres/types';
 import type {
   CapacityData,
@@ -30,6 +29,8 @@ import type {
 // The PDF engine (@react-pdf/renderer) is heavy, so the preview modal — and the
 // export module it uses — are loaded on demand, only when the user exports.
 const PdfPreviewModal = lazy(() => import('./pdf/PdfPreviewModal'));
+// The export builder (block picker) is also only needed on demand.
+const ReportExportBuilder = lazy(() => import('./pdf/ReportExportBuilder'));
 
 const TABS: { key: ReportTab; label: string }[] = [
   { key: 'overview', label: 'Overview' },
@@ -46,27 +47,13 @@ const Reports: React.FC = () => {
   const { data, isLoading, error } = useSelector((s: RootState) => s.reports);
   const [applied, setApplied] = useState<ReportsRequest>(DEFAULT_REQ);
   const [facilities, setFacilities] = useState<FacilitySummary[]>([]);
-  const [exporting, setExporting] = useState(false);
-  const [previewData, setPreviewData] = useState<PdfReportData | null>(null);
+  const [showBuilder, setShowBuilder] = useState(false);
+  const [previewData, setPreviewData] = useState<PdfBundle | null>(null);
   // Prefer the logged-in user's display name (matches the "Uday Reddy" shown in the
   // top-right profile widget) over their raw login email, which is what the
   // Export PDF header should read — only fall back to email when no name is set.
   const userEmail = useSelector((s: RootState) => s.auth.user?.email);
   const exportedBy = getLocalUser().name || userEmail || '—';
-
-  // Fetch + shape the data, then open the preview (download happens from there).
-  const handleExport = async () => {
-    setExporting(true);
-    try {
-      const { fetchReportData } = await import('./pdf/exportMembershipPdf');
-      const reportData = await fetchReportData(applied, exportedBy);
-      setPreviewData(reportData);
-    } catch (e) {
-      toast.error(typeof e === 'string' ? e : 'Could not generate the report');
-    } finally {
-      setExporting(false);
-    }
-  };
 
   // Centre catalogue powers the filter dropdowns. Active only — a Draft/Staging/
   // Suspended centre has no real operational data to report on yet.
@@ -91,6 +78,12 @@ const Reports: React.FC = () => {
     applied.view === 'centre' && applied.centreId
       ? `Analytics for ${centres.find(c => c.code === applied.centreId)?.name ?? applied.centreId}.`
       : 'Network-wide analytics across all centres.';
+
+  // Where the exported figures come from, stated in the PDF header.
+  const exportScope =
+    applied.view === 'centre' && applied.centreId
+      ? (centres.find(c => c.code === applied.centreId)?.name ?? applied.centreId)
+      : `Network-wide${data?.meta ? ` (${data.meta.centreCount} centre${data.meta.centreCount === 1 ? '' : 's'})` : ''}`;
 
   const setTab = (tab: ReportTab) => setApplied(prev => ({ ...prev, tab }));
 
@@ -123,11 +116,11 @@ const Reports: React.FC = () => {
         </div>
         <button
           className="flex items-center gap-1.5 rounded-lg bg-[#21295A] px-4 py-2 text-[12px] font-semibold text-white transition hover:bg-[#2d3570] disabled:opacity-50 print:hidden"
-          disabled={exporting || (isLoading && !data)}
+          disabled={isLoading && !data}
           type="button"
-          onClick={handleExport}
+          onClick={() => setShowBuilder(true)}
         >
-          {exporting ? 'Preparing…' : 'Export PDF'}
+          Export PDF
         </button>
       </div>
 
@@ -167,6 +160,20 @@ const Reports: React.FC = () => {
       </div>
 
       {renderTab()}
+
+      {/* Stays mounted behind the PDF preview, so "Back to edit" keeps the selection and data. */}
+      {showBuilder && (
+        <Suspense fallback={null}>
+          <ReportExportBuilder
+            exportedBy={exportedBy}
+            initialSection={applied.tab}
+            req={applied}
+            scopeLabel={exportScope}
+            onClose={() => setShowBuilder(false)}
+            onGenerate={setPreviewData}
+          />
+        </Suspense>
+      )}
 
       {previewData && (
         <Suspense fallback={null}>
