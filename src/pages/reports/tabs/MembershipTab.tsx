@@ -1,6 +1,7 @@
 import React from 'react';
 
 import { MembershipData } from '../../../store/reports/types';
+import { getPlanColour } from '../../../utils/planColour';
 import BarChart from '../components/BarChart';
 import ChartCard from '../components/ChartCard';
 import DonutChart from '../components/DonutChart';
@@ -9,7 +10,6 @@ import { ExportBlock } from '../pdf/exportSelection';
 
 import type { BlockId } from '../pdf/blocks';
 
-const PLAN_COLORS = ['#6366f1', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6'];
 const ACCENTS = [
   'from-indigo-500 to-blue-500',
   'from-blue-500 to-cyan-500',
@@ -18,10 +18,10 @@ const ACCENTS = [
 ];
 
 const MembershipTab: React.FC<{ data: MembershipData; only?: BlockId }> = ({ data, only }) => {
-  const donut = data.donutData.plans.map((p, i) => ({
+  const donut = data.donutData.plans.map(p => ({
     name: p.planName,
     value: p.count,
-    color: PLAN_COLORS[i % PLAN_COLORS.length],
+    color: getPlanColour(p.planName),
     pct: p.pct,
   }));
 

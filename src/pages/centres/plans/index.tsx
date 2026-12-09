@@ -1,19 +1,21 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 
+import { getCentres } from '../../../store/centres/api';
 import { has, num } from '../../../utils/format';
+import { getPlanColour } from '../../../utils/planColour';
 import { centreCurrencyOf, currencySymbolFor } from '../constants';
 
-import type { RootState } from '../../../store/store';
+import type { AppDispatch, RootState } from '../../../store/store';
 
 /** Display label + accent colour + access hours per plan code (mirrors the catalogue). */
 const PLAN_META: Record<string, { name: string; color: string; access: string }> = {
-  premium: { name: 'Premium', color: '#21295A', access: '24/7' },
-  standard: { name: 'Standard', color: '#008482', access: '24/7' },
-  family: { name: 'Family', color: '#7c3aed', access: '24/7' },
-  offpeak: { name: 'Off Peak', color: '#d97706', access: '9am–3pm & 11pm–6am' },
-  nightowl: { name: 'Night Owl', color: '#0891b2', access: '11pm–6am' },
+  premium: { name: 'Premium', color: '', access: '24/7' },
+  standard: { name: 'Standard', color: '', access: '24/7' },
+  family: { name: 'Family', color: '', access: '24/7' },
+  offpeak: { name: 'Off Peak', color: '', access: '9am–3pm & 11pm–6am' },
+  nightowl: { name: 'Night Owl', color: '', access: '11pm–6am' },
 };
 
 // Display order matching the reference layout.
@@ -25,7 +27,7 @@ const money = (v: unknown, symbol = '$'): string =>
 const sectionLabel: React.CSSProperties = {
   fontSize: 12,
   fontWeight: 700,
-  color: 'var(--sub)',
+  color: '#000',
   textTransform: 'uppercase',
   letterSpacing: '.06em',
   marginBottom: 12,
@@ -42,6 +44,7 @@ const colValue: React.CSSProperties = { fontSize: 14, fontWeight: 700, color: 'v
 const PlansPricing: React.FC = () => {
   const bundle = useSelector((s: RootState) => s.centres.details);
   const facilities = useSelector((s: RootState) => s.centres.facilities);
+  const dispatch = useDispatch<AppDispatch>();
   const memberships = bundle?.memberships ?? [];
   const symbol = currencySymbolFor(centreCurrencyOf(bundle));
   // Real Cosmos shape is an object per plan ({ planId, maxSlots, includedInFoundation,
@@ -51,12 +54,20 @@ const PlansPricing: React.FC = () => {
     { maxSlots?: number; status?: string } | undefined
   >;
 
-  // Per-plan filled counts come from the centre-list rollup (stats.membersByPlan)
-  // for this facility, when that list is loaded. Absent → occupancy is unknown and
-  // we show the allocated total only.
+  // Per-plan active-member counts come from the centre-list rollup
+  // (stats.activeMembersByPlan — same "active" rule as the Members page) for this
+  // facility, when that list is loaded. Absent → occupancy is unknown and we show
+  // the allocated total only.
   const summary = facilities.find(f => f.code === bundle?.facility?.code);
-  const membersByPlan = (summary?.stats?.membersByPlan ?? {}) as Record<string, number>;
-  const hasOccupancy = summary?.stats?.membersByPlan !== undefined;
+
+  // Opening this page directly (refresh / deep link) skips the centres list, so the
+  // per-plan active counts are missing. Load the list once so occupancy can show.
+  const needsList = !!bundle?.facility?.code && !summary;
+  useEffect(() => {
+    if (needsList) void dispatch(getCentres({ skip: 0, limit: 200 }));
+  }, [needsList, dispatch]);
+  const membersByPlan = (summary?.stats?.activeMembersByPlan ?? {}) as Record<string, number>;
+  const hasOccupancy = summary?.stats?.activeMembersByPlan !== undefined;
 
   // Order the plans, resolving each plan's allocated slots from the sales-flow capacity map.
   const plans = [...memberships]
@@ -67,7 +78,7 @@ const PlansPricing: React.FC = () => {
     })
     .map(m => {
       const regular = (m.pricing?.regular ?? {}) as Record<string, unknown>;
-      const meta = PLAN_META[m.code] ?? { name: m.code, color: '#64748b', access: '—' };
+      const meta = PLAN_META[m.code] ?? { name: m.code, color: '', access: '—' };
       // Allocated slots (network-capacity planning, set per-plan in the New
       // Centre wizard) is the primary source. A centre created before that
       // field existed — or one whose capacity doc otherwise never got filled
@@ -90,10 +101,25 @@ const PlansPricing: React.FC = () => {
       // Name + access hours come from the saved membership doc; the catalogue meta
       // is only a fallback (legacy centres) + the accent colour (presentation).
       const accessHours = ((m.access ?? {}) as { hours?: string }).hours;
+      // Guest / extra-session pricing is saved per plan. Real membership docs nest it
+      // under guestBookingRules.pricing (firstGuest / additionalGuests.discount) and
+      // slotPurchaseRules.price — same shape the Membership Plans "Guest Charges" tab
+      // and mapApiPlan.ts already read.
+      const rules = (m.bookingRules ?? {}) as {
+        guestBookingRules?: {
+          pricing?: { firstGuest?: number; additionalGuests?: { type?: string; discount?: number } };
+        };
+        slotPurchaseRules?: { price?: number };
+      };
+      const guest = rules.guestBookingRules?.pricing ?? {};
       return {
+        firstGuestFee: guest.firstGuest,
+        additionalGuestDiscount: guest.additionalGuests?.discount,
+        additionalGuestIsPct: guest.additionalGuests?.type === 'percentage',
+        extraSessionCost: rules.slotPurchaseRules?.price,
         code: m.code,
         name: m.name || meta.name,
-        color: meta.color,
+        color: getPlanColour(m.code),
         access: accessHours || meta.access,
         fortnightly: num(regular.fortnightly),
         annual: num(regular.annual),
@@ -103,25 +129,11 @@ const PlansPricing: React.FC = () => {
     });
 
   const totalSlots = plans.reduce((sum, p) => sum + p.slots, 0);
+  // This plan's allocation as a share of all plans' allocations at the centre.
+  // Active members as a % of the plan's own allocated slots (capped at 100 for the bar).
+  const usedPct = (filled: number, slots: number): number =>
+    slots > 0 ? Math.min(100, Math.round((filled / slots) * 100)) : 0;
   const share = (slots: number): number => (totalSlots > 0 ? Math.round((slots / totalSlots) * 100) : 0);
-
-  // Guest / extra-session pricing is stored per plan; the centre view surfaces the
-  // first plan's rules (they're set network-wide in the wizard). Real membership
-  // docs nest guest pricing under guestBookingRules.pricing (firstGuest /
-  // additionalGuests.discount) rather than flat fields — same shape the
-  // Membership Plans "Guest Charges" tab and mapApiPlan.ts already read.
-  const bookingRules = (memberships[0]?.bookingRules ?? {}) as {
-    guestBookingRules?: {
-      pricing?: { firstGuest?: number; additionalGuests?: { type?: string; discount?: number } };
-    };
-    slotPurchaseRules?: { price?: number };
-  };
-  const guestPricing = bookingRules.guestBookingRules?.pricing ?? {};
-  const additionalGuests = guestPricing.additionalGuests ?? {};
-  const firstGuestFee = guestPricing.firstGuest;
-  const additionalGuestDiscount = additionalGuests.discount;
-  const additionalGuestIsPct = additionalGuests.type === 'percentage';
-  const extraSessionCost = bookingRules.slotPurchaseRules?.price;
 
   return (
     <div>
@@ -178,7 +190,6 @@ const PlansPricing: React.FC = () => {
                     borderRadius: 20,
                     padding: '2px 8px',
                   }}
-                  title={hasOccupancy ? `${p.filled} filled · ${Math.max(0, p.slots - p.filled)} left` : undefined}
                 >
                   {hasOccupancy ? `${p.filled}/${p.slots} slots` : `${p.slots} slots`}
                 </span>
@@ -203,8 +214,16 @@ const PlansPricing: React.FC = () => {
                 </div>
               </div>
 
+              {/* Bar = active members out of this plan's allocated slots (same numbers as the pill). */}
               <div style={{ height: 4, borderRadius: 2, background: 'var(--border)', overflow: 'hidden' }}>
-                <div style={{ height: '100%', width: `${share(p.slots)}%`, background: p.color, borderRadius: 2 }} />
+                <div
+                  style={{
+                    height: '100%',
+                    width: `${hasOccupancy ? usedPct(p.filled, p.slots) : 0}%`,
+                    background: p.color,
+                    borderRadius: 2,
+                  }}
+                />
               </div>
             </div>
           ))}
@@ -212,46 +231,86 @@ const PlansPricing: React.FC = () => {
       )}
 
       <div style={sectionLabel}>Guest &amp; Extra Session Pricing</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
-        {[
-          {
-            label: 'First Guest Fee',
-            value: has(firstGuestFee) ? money(firstGuestFee, symbol) : '—',
-            suffix: '',
-            note: 'Network default',
-          },
-          {
-            label: 'Additional Guest Discount',
-            value: has(additionalGuestDiscount)
-              ? additionalGuestIsPct
-                ? `${num(additionalGuestDiscount)}%`
-                : money(additionalGuestDiscount, symbol)
-              : '—',
-            suffix: has(additionalGuestDiscount) && additionalGuestIsPct ? 'off' : '',
-            note: 'Network default',
-          },
-          {
-            label: 'Extra Session Cost',
-            value: has(extraSessionCost) ? money(extraSessionCost, symbol) : '—',
-            suffix: '',
-            note: 'Centre-specific',
-          },
-        ].map(c => (
-          <div
-            key={c.label}
-            style={{ background: '#fff', border: '1px solid var(--border)', borderRadius: 10, padding: '16px 18px' }}
-          >
-            <div style={{ fontSize: 12, color: 'var(--sub)' }}>{c.label}</div>
-            <div style={{ margin: '4px 0 2px' }}>
-              <span style={{ fontSize: 18, fontWeight: 700, color: 'var(--navy)' }}>{c.value}</span>
-              {c.suffix && (
-                <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--sub)', marginLeft: 4 }}>{c.suffix}</span>
-              )}
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--sub)' }}>{c.note}</div>
-          </div>
-        ))}
-      </div>
+      {plans.length === 0 ? (
+        <div style={{ fontSize: 12, color: 'var(--sub)' }}>No plans configured for this centre yet.</div>
+      ) : (
+        <div
+          style={{
+            background: '#fff',
+            border: '1px solid var(--border)',
+            borderRadius: 10,
+            overflow: 'hidden',
+          }}
+        >
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, tableLayout: 'fixed' }}>
+            <thead>
+              <tr>
+                {['Plan', 'First Guest Fee', 'Additional Guest Discount', 'Extra Session Cost'].map((h, i) => (
+                  <th
+                    key={h}
+                    style={{
+                      textAlign: i === 0 ? 'left' : 'center',
+                      padding: '10px 18px',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: '#000',
+                      borderBottom: '1px solid var(--border)',
+                    }}
+                  >
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {plans.map(p => (
+                <tr key={p.code}>
+                  <td style={{ padding: '12px 18px', borderBottom: '1px solid var(--border)' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ width: 9, height: 9, borderRadius: '50%', background: p.color }} />
+                      <span style={{ fontWeight: 700, color: 'var(--navy)' }}>{p.name}</span>
+                    </span>
+                  </td>
+                  <td
+                    style={{
+                      padding: '12px 18px',
+                      borderBottom: '1px solid var(--border)',
+                      fontWeight: 700,
+                      textAlign: 'center',
+                    }}
+                  >
+                    {has(p.firstGuestFee) ? money(p.firstGuestFee, symbol) : '—'}
+                  </td>
+                  <td
+                    style={{
+                      padding: '12px 18px',
+                      borderBottom: '1px solid var(--border)',
+                      fontWeight: 700,
+                      textAlign: 'center',
+                    }}
+                  >
+                    {has(p.additionalGuestDiscount)
+                      ? p.additionalGuestIsPct
+                        ? `${num(p.additionalGuestDiscount)}% off`
+                        : money(p.additionalGuestDiscount, symbol)
+                      : '—'}
+                  </td>
+                  <td
+                    style={{
+                      padding: '12px 18px',
+                      borderBottom: '1px solid var(--border)',
+                      fontWeight: 700,
+                      textAlign: 'center',
+                    }}
+                  >
+                    {has(p.extraSessionCost) ? money(p.extraSessionCost, symbol) : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 };
