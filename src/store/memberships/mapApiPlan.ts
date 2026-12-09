@@ -9,14 +9,13 @@
  * Keep this as the single translation point — if the backend shape shifts,
  * only this file changes, not the page or the drawer.
  */
-import { PLAN_COLORS } from '../../pages/centres/constants';
+import { getPlanColour } from '../../utils/planColour';
 
 import type { AccessType, ApiMembership, ApiMembershipsPayload, MembershipPlan, PlanStatus } from './types';
 
 export type { ApiMembership, ApiMembershipsPayload };
 
 const ACCESS_TYPES: AccessType[] = ['24/7', 'offpeak', 'nightowl', 'custom'];
-const FALLBACK_COLOUR = '#21295A';
 
 const toAccessType = (raw?: string): AccessType =>
   ACCESS_TYPES.includes(raw as AccessType) ? (raw as AccessType) : 'custom';
@@ -36,7 +35,7 @@ export function mapApiMembership(m: ApiMembership): MembershipPlan {
     name: m.name,
     code: m.code,
     description: m.description?.fortnightly,
-    colour: PLAN_COLORS[m.code as keyof typeof PLAN_COLORS] ?? FALLBACK_COLOUR,
+    colour: getPlanColour(m.code),
 
     fortnightlyPrice: regular.fortnightly ?? 0,
     // MP-8: absence of "annual" in billingCycles (or of the regular.annual field

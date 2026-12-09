@@ -11,6 +11,8 @@
  * Expired member states aren't exposed, so they are deliberately NOT shown in the
  * PDF (Inactive is derived as Total − Active) rather than printed as a made-up 0.
  */
+import { getPlanColour } from '../../../utils/planColour';
+
 import { SECTION_LABEL, sectionsOf, type BlockId, type SectionKey } from './blocks';
 
 import type {
@@ -163,7 +165,6 @@ export interface RawTabs {
 
 // ─── helpers ───────────────────────────────────────────────────────────
 // Same colours the on-screen tabs use, so a chart looks the same in the preview and the PDF.
-const PLAN_COLORS = ['#6366f1', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6'];
 const SESSION_COLORS: Record<string, string> = { batting: '#6366f1', bowling: '#3b82f6', coaching: '#10b981' };
 const BAR_PALETTE = ['#0C447C', '#1baf7a', '#eda100', '#6366f1', '#e34948', '#8b5cf6', '#06b6d4'];
 
@@ -384,11 +385,11 @@ export function buildMembership(overview: OverviewData | undefined, membership: 
       delta: p.growthPct,
       sub: `${p.percentageOfTotal}% of total`,
     })),
-    plans: membership.donutData.plans.map((p, i) => ({
+    plans: membership.donutData.plans.map(p => ({
       name: p.planName,
       count: p.count,
       pct: p.pct,
-      color: PLAN_COLORS[i % PLAN_COLORS.length],
+      color: getPlanColour(p.planName),
     })),
     planTotal: membership.donutData.total,
     planBreakdown: {

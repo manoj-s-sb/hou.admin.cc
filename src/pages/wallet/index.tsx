@@ -161,22 +161,27 @@ const WalletTransactions = () => {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {/* Anyone who can view this page can export — it only reads (admin credits). */}
           <button
-            className="rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-[13px] font-semibold text-[#21295A] shadow-sm transition hover:bg-gray-50"
-            type="button"
-            onClick={() => setIsExportOpen(true)}
-          >
-            Export
-          </button>
-          <button
-            className="rounded-lg bg-[#21295A] px-4 py-2.5 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#2d3570] disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-lg bg-[#21295A] px-4 py-2 text-[12px] font-semibold text-white shadow-sm transition hover:bg-[#2d3570] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-[#21295A]"
             disabled={!canCredit}
             title={canCredit ? undefined : 'Only a superadmin can credit a wallet'}
             type="button"
             onClick={() => canCredit && setIsCreditModalOpen(true)}
           >
             Add Credit
+          </button>
+          {/* Anyone who can view this page can export — it only reads (admin credits). */}
+          <button
+            className="flex items-center gap-1.5 rounded-lg bg-[#21295A] px-4 py-2 text-[12px] font-semibold text-white shadow-sm transition hover:bg-[#2d3570]"
+            type="button"
+            onClick={() => setIsExportOpen(true)}
+          >
+            <svg fill="none" height={13} stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24" width={13}>
+              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" x2="12" y1="15" y2="3" />
+            </svg>
+            Export
           </button>
         </div>
       </div>

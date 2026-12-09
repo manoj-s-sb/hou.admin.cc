@@ -49,6 +49,7 @@ const AllocationBar: React.FC<Props> = ({ capacity, plans, catalogue }) => {
           borderRadius: 5,
           overflow: 'hidden',
           display: 'flex',
+          gap: 2,
         }}
       >
         {enabled.map(p => {
@@ -66,7 +67,7 @@ const AllocationBar: React.FC<Props> = ({ capacity, plans, catalogue }) => {
                 boxShadow: over ? 'inset 0 0 0 99px rgba(220,38,38,.35)' : undefined,
                 transition: 'width .3s',
               }}
-              title={meta(p.planId).name}
+              title={`${meta(p.planId).name}: ${Number(p.allocatedSlots) || 0} slots`}
             />
           );
         })}
@@ -75,12 +76,12 @@ const AllocationBar: React.FC<Props> = ({ capacity, plans, catalogue }) => {
       <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap', fontSize: 11 }}>
         {catalogue.map(p => (
           <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--sub)' }}>
-            <div style={{ width: 8, height: 8, borderRadius: 2, background: p.colour }} />
+            <div style={{ width: 10, height: 10, borderRadius: 3, background: p.colour }} />
             {p.name}
           </div>
         ))}
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--sub)' }}>
-          <div style={{ width: 8, height: 8, borderRadius: 2, background: '#e5e7eb' }} />
+          <div style={{ width: 10, height: 10, borderRadius: 3, background: '#e5e7eb' }} />
           Buffer
         </div>
       </div>
