@@ -45,6 +45,7 @@ import {
   isBelowMinimumAge,
   isCentreScopedLevel,
   isCountryScopedLevel,
+  isFacilityOnlyRoleSet,
   MIN_STAFF_AGE_YEARS,
   sortActiveUnique,
   stripDialCode,
@@ -225,6 +226,7 @@ const AddStaffMember: React.FC = () => {
 
   const selectedRoleIds = useMemo(() => Object.keys(selectedRoles).filter(id => selectedRoles[id]), [selectedRoles]);
   const isCoachSelected = Boolean(selectedRoles['coach']);
+  const facilityOnly = isFacilityOnlyRoleSet(selectedRoleIds);
   // Primitive dep so the fetch effect below only re-runs when the ROLE SET actually
   // changes (selectedRoleIds is a fresh array every render otherwise).
   const selectedRoleIdsKey = selectedRoleIds.join(',');
@@ -533,7 +535,16 @@ const AddStaffMember: React.FC = () => {
   };
 
   const toggleRole = (key: string) => {
-    setSelectedRoles(prev => ({ ...prev, [key]: !prev[key] }));
+    const next = { ...selectedRoles, [key]: !selectedRoles[key] };
+    setSelectedRoles(next);
+    // Staff / Coach only → Country and Global levels aren't allowed. If one is
+    // currently picked, clear it so an invalid combination can't be saved. (Only on
+    // a user toggle — never on load, so an existing member's saved level isn't wiped.)
+    const nextIds = Object.keys(next).filter(id => next[id]);
+    const current = accessLevels.find(l => l.id === accessLevel) ?? null;
+    if (isFacilityOnlyRoleSet(nextIds) && current && !isCentreScopedLevel(current)) {
+      setAccessLevel(null);
+    }
   };
 
   // The currently-selected access level, and whether it scopes to specific centres.
@@ -647,7 +658,8 @@ const AddStaffMember: React.FC = () => {
     setCreatingAccessLevel(true);
     try {
       const level = await dispatch(createStaffAccessLevel({ label, description, scopeType })).unwrap();
-      setAccessLevel(level.id);
+      // Don't auto-select a Global level for a Staff/Coach-only member.
+      if (!(facilityOnly && scopeType === 'global')) setAccessLevel(level.id);
       toast.success(`Access level “${level.label}” created`);
       return true;
     } catch (e) {
@@ -1087,6 +1099,7 @@ const AddStaffMember: React.FC = () => {
               creatingAccessLevel={creatingAccessLevel}
               creatingRole={creatingRole}
               existingCoachPhotoUrl={existingCoachPhotoUrl}
+              facilityOnly={facilityOnly}
               isCoachSelected={isCoachSelected}
               isConfigLoading={isConfigLoading}
               modulePermissionDefaults={defaultsGrid}

@@ -2,7 +2,14 @@ import React, { useMemo, useState } from 'react';
 
 import { countryFlag } from '../../centres/constants';
 import { AccessLevelConfig, CoachProfileFormState, MenuMasterItem, RoleConfig } from '../types';
-import { INPUT_CLASS, isValidDescription, isValidDisplayName, LABEL_CLASS, MIN_DESCRIPTION_LENGTH } from '../utils';
+import {
+  INPUT_CLASS,
+  isCentreScopedLevel,
+  isValidDescription,
+  isValidDisplayName,
+  LABEL_CLASS,
+  MIN_DESCRIPTION_LENGTH,
+} from '../utils';
 
 import AccessLevelCard from './AccessLevelCard';
 import ModulePermissionsSection, { type PermGrid } from './ModulePermissionsSection';
@@ -87,6 +94,8 @@ interface RoleAccessStepProps {
   roles: RoleConfig[];
   selectedRoles: Record<string, boolean>;
   onToggleRole: (id: string) => void;
+  /** Only Staff / Coach roles selected → Country and Global access levels are disabled. */
+  facilityOnly?: boolean;
   accessLevels: AccessLevelConfig[];
   accessLevel: string | null;
   onSelectAccessLevel: (id: string) => void;
@@ -146,6 +155,7 @@ const RoleAccessStep: React.FC<RoleAccessStepProps> = ({
   roles,
   selectedRoles,
   onToggleRole,
+  facilityOnly = false,
   accessLevels,
   accessLevel,
   onSelectAccessLevel,
@@ -462,6 +472,8 @@ const RoleAccessStep: React.FC<RoleAccessStepProps> = ({
             {accessLevels.map(level => (
               <AccessLevelCard
                 key={level.id}
+                disabled={facilityOnly && !isCentreScopedLevel(level)}
+                disabledReason="Staff and Coach roles can only have Facility level access"
                 level={level}
                 selected={accessLevel === level.id}
                 onSelect={() => onSelectAccessLevel(level.id)}

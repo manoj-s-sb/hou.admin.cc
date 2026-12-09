@@ -31,6 +31,17 @@ export const isCentreScopedLevel = (level?: AccessLevelConfig | null): boolean =
   return true;
 };
 
+/**
+ * Roles that are tied to a single centre. A member whose roles are ALL in this set
+ * can only get a Facility-level access level — Country and Global are not allowed.
+ * (Any other role ticked alongside, e.g. Country Manager, lifts the restriction.)
+ * More role → allowed-scope rules can be added here later.
+ */
+export const FACILITY_ONLY_ROLE_IDS = ['staff', 'coach'];
+
+export const isFacilityOnlyRoleSet = (selectedRoleIds: string[]): boolean =>
+  selectedRoleIds.length > 0 && selectedRoleIds.every(id => FACILITY_ONLY_ROLE_IDS.includes(id));
+
 export const buildAcceptString = (formats: string[] = []): string =>
   formats.map(f => FORMAT_TO_ACCEPT[f.toUpperCase()] ?? `.${f.toLowerCase()}`).join(',');
 
