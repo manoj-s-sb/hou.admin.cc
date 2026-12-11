@@ -69,6 +69,7 @@ const initialState = (): WizardState => ({
   })),
   overallCapacity: '',
   foundationPool: '',
+  freeSlots: '',
   battingLanes: 4,
   multipurposeLanes: 1,
   facilities: ['Batting Lanes', 'Hybrid Lanes'],
@@ -1422,6 +1423,16 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                       Foundation pool cannot exceed overall capacity.
                     </div>
                   )}
+                </div>
+                <div className="flex flex-col gap-1">
+                  <span className="cmx-field-label">Free Slots</span>
+                  <NumberInput
+                    className="cmx-field"
+                    min={0}
+                    placeholder="e.g. 3"
+                    value={typeof s.freeSlots === 'number' ? s.freeSlots : 0}
+                    onValueChange={v => set({ freeSlots: v })}
+                  />
                 </div>
               </div>
 
