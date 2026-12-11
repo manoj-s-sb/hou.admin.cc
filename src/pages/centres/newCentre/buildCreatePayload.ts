@@ -472,7 +472,7 @@ const buildFacility = (state: WizardState): ApiFacility => ({
   // Not collected by the wizard (no map/coordinate picker) yet.
   latitude: 0,
   longitude: 0,
-  freeSolts: num(state.foundationPool),
+  freeSlots: num(state.freeSlots),
   // Mirror the overall capacity onto the facility doc (matches the seed shape) so
   // Reports/analytics — which read facility.capacity.overallCapacity — reflect it.
   capacity: {

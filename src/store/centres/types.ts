@@ -6,7 +6,7 @@
  *   2. Domain / wizard models the UI speaks: Centre, WizardState, PlanMeta, …
  *   3. The Redux slice state shape (CentresInitialState + initialState).
  *
- * Spellings are kept verbatim from the backend spec (note `freeSolts`).
+ * Spellings are kept verbatim from the backend spec.
  */
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -76,7 +76,9 @@ export interface FacilitySummary {
   timezone: string;
   latitude: number;
   longitude: number;
-  freeSolts: number; // sic — backend spelling
+  freeSlots?: number;
+  /** Legacy misspelling still present on older documents; no longer written. */
+  freeSolts?: number;
   createdAt: string;
   updatedAt: string;
   /** Raw rollup as the API sends it; mapped into `kpi` by the getCentres thunk. */
@@ -168,7 +170,9 @@ export interface ApiFacility {
   status: CentreApiStatus;
   latitude: number;
   longitude: number;
-  freeSolts: number; // sic
+  freeSlots: number;
+  /** Legacy misspelling on older documents; no longer written. */
+  freeSolts?: number;
   // Overall member-slot capacity mirrored onto the facility doc so analytics
   // (Reports) can read it directly. The sales-flow doc's capacity.total remains
   // the source of truth; this write keeps the two in sync.
@@ -866,6 +870,7 @@ export interface WizardState {
   // Step 2
   overallCapacity: number | '';
   foundationPool: number | '';
+  freeSlots: number | '';
   battingLanes: number | '';
   multipurposeLanes: number | '';
   facilities: string[];
