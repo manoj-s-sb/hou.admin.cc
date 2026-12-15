@@ -384,7 +384,7 @@ const AddStaffMember: React.FC = () => {
       })(),
       dob: (data.dateOfBirth ?? '').toString().slice(0, 10),
       gender: data.gender ?? '',
-      employmentType: sp.employmentType ?? 'Full-time',
+      employmentType: sp.employmentType ?? '',
       startDate: (sp.startDate ?? '').toString().slice(0, 10),
       highestQualification: sp.highestQualification ?? '',
       highestQualificationOther: '',
@@ -516,7 +516,9 @@ const AddStaffMember: React.FC = () => {
     profile.lastName.trim() &&
     profile.email.trim() &&
     profile.dob.trim() &&
-    !isBelowMinimumAge(profile.dob)
+    !isBelowMinimumAge(profile.dob) &&
+    stripDialCode(profile.phone).trim() &&
+    profile.employmentType.trim()
   );
   const [showProfileErrors, setShowProfileErrors] = useState(false);
 
@@ -708,9 +710,9 @@ const AddStaffMember: React.FC = () => {
     if (!profile.email.trim()) return 'Email is required';
     if (!profile.dob.trim()) return 'Date of birth is required';
     if (isBelowMinimumAge(profile.dob)) return `Staff member must be at least ${MIN_STAFF_AGE_YEARS} years old`;
-    if (stripDialCode(profile.phone).trim() && !dialCodeOf(profile.phone)) {
-      return 'Select a country code for the phone number';
-    }
+    if (!stripDialCode(profile.phone).trim()) return 'Phone number is required';
+    if (!dialCodeOf(profile.phone)) return 'Select a country code for the phone number';
+    if (!profile.employmentType.trim()) return 'Employment type is required';
     if (draft) return null;
     if (buildSelectedRoleIds().length === 0) return 'Select at least one role';
     if (!accessLevel) return 'Select an access level';
@@ -920,9 +922,12 @@ const AddStaffMember: React.FC = () => {
     if (isEditMode && isDetailsLoading) return;
     if (activeStep === 'profile' && !isProfileValid) {
       setShowProfileErrors(true);
-      toast.error('Fill in every required field (First Name, Last Name, Email, Date of Birth) to continue', {
-        id: 'staff-profile-step-error',
-      });
+      toast.error(
+        'Fill in every required field (First Name, Last Name, Email, Phone Number, Date of Birth, Employment Type) to continue',
+        {
+          id: 'staff-profile-step-error',
+        }
+      );
       return;
     }
     const next = STEPS[activeIndex + 1];
@@ -940,9 +945,12 @@ const AddStaffMember: React.FC = () => {
     if (isEditMode && isDetailsLoading) return;
     if (activeStep === 'profile' && key !== 'profile' && !isProfileValid) {
       setShowProfileErrors(true);
-      toast.error('Fill in every required field (First Name, Last Name, Email, Date of Birth) to continue', {
-        id: 'staff-profile-step-error',
-      });
+      toast.error(
+        'Fill in every required field (First Name, Last Name, Email, Phone Number, Date of Birth, Employment Type) to continue',
+        {
+          id: 'staff-profile-step-error',
+        }
+      );
       return;
     }
     setActiveStep(key);
