@@ -1,13 +1,13 @@
-import React from 'react';
+import React, { useContext, useState } from 'react';
 
 import { DataTable, TableColumn } from '../../../components/Table';
-import { SessionCentreRow, SessionsData } from '../../../store/reports/types';
+import { CoachUtilisationRow, SessionCentreRow, SessionsData } from '../../../store/reports/types';
 import { centreColour, countryFlag } from '../../centres/constants';
 import BarChart from '../components/BarChart';
 import ChartCard from '../components/ChartCard';
 import DonutChart from '../components/DonutChart';
 import StatCard from '../components/StatCard';
-import { ExportBlock } from '../pdf/exportSelection';
+import { ExportBlock, ExportSelectionContext } from '../pdf/exportSelection';
 
 import type { BlockId } from '../pdf/blocks';
 
@@ -57,8 +57,47 @@ const columns: TableColumn<SessionCentreRow>[] = [
   { id: 'noshowPct', label: 'No-show', align: 'right', sortable: true, renderCell: v => noshowPill(Number(v)) },
 ];
 
+// Utilisation: higher is better — low (red) → mid (amber) → healthy (green).
+const utilPill = (v: number) => {
+  const cls =
+    v >= 60 ? 'bg-emerald-50 text-emerald-600' : v >= 30 ? 'bg-amber-50 text-amber-600' : 'bg-red-50 text-red-600';
+  return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${cls}`}>{v}%</span>;
+};
+
+const coachColumns: TableColumn<CoachUtilisationRow>[] = [
+  {
+    id: 'coachName',
+    label: 'Coach',
+    sortable: true,
+    renderCell: v => <span className="font-semibold text-gray-900">{String(v)}</span>,
+  },
+  {
+    id: 'centreName',
+    label: 'Centre',
+    sortable: true,
+    renderCell: (v, row) => (
+      <span className="flex items-center gap-2">
+        <span className="h-2 w-2 flex-shrink-0 rounded-full" style={{ background: centreColour(row.centreId) }} />
+        <span>{String(v)}</span>
+      </span>
+    ),
+  },
+  { id: 'totalSlots', label: 'Total Slots', align: 'center', sortable: true },
+  { id: 'booked', label: 'Booked', align: 'center', sortable: true },
+  {
+    id: 'utilisationPct',
+    label: 'Utilisation',
+    align: 'center',
+    sortable: true,
+    renderCell: v => utilPill(Number(v)),
+  },
+];
+
 const SessionsTab: React.FC<{ data: SessionsData; only?: BlockId }> = ({ data, only }) => {
   const { stats } = data;
+  const [showCoachTable, setShowCoachTable] = useState(false);
+  // Inside the PDF export builder the coach table is always shown, so it can be ticked.
+  const inExportBuilder = useContext(ExportSelectionContext) !== null;
   const donut = data.donutData.map(d => ({
     name: d.type.charAt(0).toUpperCase() + d.type.slice(1),
     value: d.count,
@@ -88,9 +127,12 @@ const SessionsTab: React.FC<{ data: SessionsData; only?: BlockId }> = ({ data, o
       />
       <StatCard
         accent="from-emerald-500 to-teal-500"
+        actionLabel={showCoachTable ? 'Hide coach details' : 'View coach details'}
+        active={showCoachTable}
         subtitle="of sessions"
         title="Coaching Sessions"
         value={`${stats.coachingPct}%`}
+        onClick={only ? undefined : () => setShowCoachTable(v => !v)}
       />
     </div>
   );
@@ -123,11 +165,24 @@ const SessionsTab: React.FC<{ data: SessionsData; only?: BlockId }> = ({ data, o
     </ChartCard>
   );
 
+  const block4 = (
+    <ChartCard subtitle="Booked slots ÷ total slots per coach" title="Coach Utilisation">
+      <DataTable<CoachUtilisationRow>
+        sortable
+        columns={coachColumns}
+        data={data.coachBreakdown ?? []}
+        emptyState={{ title: 'No coach data for this period' }}
+        getRowId={row => `${row.coachCode}-${row.centreId}`}
+      />
+    </ChartCard>
+  );
+
   const parts: Partial<Record<BlockId, React.ReactNode>> = {
     'sessions.kpis': block0,
     'sessions.distribution': block1,
     'sessions.hoursByCentre': block2,
     'sessions.centreTable': block3,
+    'sessions.coachUtilisation': block4,
   };
 
   // Export builder's "PDF order" view renders one block on its own.
@@ -136,6 +191,10 @@ const SessionsTab: React.FC<{ data: SessionsData; only?: BlockId }> = ({ data, o
   return (
     <div className="space-y-6">
       <ExportBlock id="sessions.kpis">{parts['sessions.kpis']}</ExportBlock>
+
+      {(showCoachTable || inExportBuilder) && (
+        <ExportBlock id="sessions.coachUtilisation">{parts['sessions.coachUtilisation']}</ExportBlock>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <ExportBlock id="sessions.distribution">{parts['sessions.distribution']}</ExportBlock>

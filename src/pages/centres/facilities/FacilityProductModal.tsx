@@ -916,18 +916,6 @@ const FacilityProductModal: React.FC<Props> = ({
             </select>
           </label>
 
-          <label className="flex flex-col gap-1" style={{ marginBottom: 12 }}>
-            <span className={FIELD_LABEL}>Rules and Guidelines</span>
-            <textarea
-              className={FF_INPUT}
-              placeholder="Cancellation policy, room rules, usage guidelines shown to members and guests…"
-              rows={3}
-              style={{ resize: 'vertical' }}
-              value={description}
-              onChange={e => setDescription(e.target.value)}
-            />
-          </label>
-
           <div className="flex flex-col gap-1" style={{ marginBottom: 12 }}>
             <span className={FIELD_LABEL}>Images</span>
             <ImageUpload

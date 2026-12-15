@@ -45,7 +45,7 @@ export const initialProfile: ProfileFormState = {
   phone: `${DEFAULT_DIAL_CODE} `,
   dob: '',
   gender: '',
-  employmentType: 'Full-time',
+  employmentType: '',
   startDate: '',
   highestQualification: '',
   highestQualificationOther: '',

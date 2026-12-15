@@ -1,12 +1,14 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 
+import endpoints from '../constants/endpoints';
 import { ROUTES } from '../constants/routes';
 import { CentreNavProvider } from '../contexts/CentreNavContext';
 import { ACCESS_SCOPES } from '../rbac/constants';
-import { canRead } from '../rbac/permissions';
+import { canRead, isSuperAdmin } from '../rbac/permissions';
+import api from '../services';
 import { logout as logoutAction } from '../store/auth/reducers';
 import { persistor, RootState } from '../store/store';
 import { facilityScope } from '../utils/facilityScope';
@@ -28,6 +30,40 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
   const [isNotificationsLogOpen, setIsNotificationsLogOpen] = useState(false);
+  // Over-limit wallet credits waiting for a superadmin — drives the red badge on the bell.
+  const superAdmin = isSuperAdmin();
+  const [pendingApprovals, setPendingApprovals] = useState(0);
+  // Unread items in the signed-in user's own bell inbox — drives the red badge.
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const refreshPendingApprovals = useCallback(() => {
+    if (!superAdmin) return;
+    api
+      .post(endpoints.wallets.creditRequestsCount, {})
+      .then(res => setPendingApprovals(Number(res.data?.data?.pending) || 0))
+      .catch(() => {
+        /* best-effort — a failed count never blocks the top bar */
+      });
+  }, [superAdmin]);
+
+  const refreshUnread = useCallback(() => {
+    api
+      .post(endpoints.inbox.unreadCount, {})
+      .then(res => setUnreadCount(Number(res.data?.data?.unreadCount) || 0))
+      .catch(() => {
+        /* best-effort — a failed count never blocks the top bar */
+      });
+  }, []);
+
+  useEffect(() => {
+    refreshUnread();
+    refreshPendingApprovals();
+    const timer = setInterval(() => {
+      refreshUnread();
+      refreshPendingApprovals();
+    }, 60000);
+    return () => clearInterval(timer);
+  }, [refreshUnread, refreshPendingApprovals]);
   const profileMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -107,29 +143,35 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             </button>
 
             <div className="flex-1"></div>
-            {/* NE-1: central notifications log — a bell icon here rather than its
-                own sidebar entry, per request (see NotificationsLogModal). Gated
-                by the same `notifications` module permission the backend already
-                enforces on /admin/email-logs — otherwise a restricted user saw
-                and could click a control that just 403'd. */}
-            {canRead(ACCESS_SCOPES.notifications) && (
-              <button
-                aria-label="Email logs"
-                className="mr-3 rounded-xl border border-white/20 p-2.5 text-white/80 transition-all duration-200 hover:border-white/40 hover:bg-white/10 hover:text-white"
-                title="Email logs"
-                onClick={() => setIsNotificationsLogOpen(true)}
-              >
-                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path
-                    d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                  />
-                  <path d="M13.73 21a2 2 0 0 1-3.46 0" strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} />
-                </svg>
-              </button>
-            )}
+            {/* The bell: every signed-in user's own notifications. Its panel also holds the
+                superadmin wallet approvals and — only with the `notifications` module
+                permission the backend enforces on /admin/email-logs — the email log
+                (see NotificationsLogModal). */}
+            <button
+              aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+              className="relative mr-3 rounded-xl border border-white/20 p-2.5 text-white/80 transition-all duration-200 hover:border-white/40 hover:bg-white/10 hover:text-white"
+              title={unreadCount > 0 ? `${unreadCount} unread notification(s)` : 'Notifications'}
+              onClick={() => {
+                refreshUnread();
+                refreshPendingApprovals();
+                setIsNotificationsLogOpen(true);
+              }}
+            >
+              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} />
+              </svg>
+              {unreadCount > 0 && (
+                <span className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-red-500 px-1.5 py-0.5 text-center text-[10px] font-bold leading-none text-white">
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
+            </button>
             <div ref={profileMenuRef} className="relative">
               <button
                 className="flex items-center gap-3 rounded-xl border border-white/20 px-4 py-2.5 transition-all duration-200 hover:border-white/40 hover:bg-white/10"
@@ -189,7 +231,28 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           </main>
         </div>
       </div>
-      <NotificationsLogModal isOpen={isNotificationsLogOpen} onClose={() => setIsNotificationsLogOpen(false)} />
+      <NotificationsLogModal
+        initialTab={pendingApprovals > 0 ? 'approvals' : 'inbox'}
+        isOpen={isNotificationsLogOpen}
+        showApprovals={superAdmin}
+        showLogs={canRead(ACCESS_SCOPES.notifications)}
+        onApprovalsChanged={() => {
+          refreshPendingApprovals();
+          refreshUnread();
+        }}
+        onClose={() => {
+          setIsNotificationsLogOpen(false);
+          refreshPendingApprovals();
+          refreshUnread();
+        }}
+        onInboxChanged={refreshUnread}
+        onOpenLink={link => {
+          if (link.path) {
+            setIsNotificationsLogOpen(false);
+            navigate(link.path);
+          }
+        }}
+      />
     </CentreNavProvider>
   );
 };

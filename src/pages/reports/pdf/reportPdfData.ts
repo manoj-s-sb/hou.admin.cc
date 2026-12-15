@@ -135,6 +135,7 @@ export interface PdfSessionsData {
   distributionTotal: number;
   hours: PdfChartData;
   centreRows: PdfRow[];
+  coachRows: PdfRow[];
 }
 export interface PdfCapacityData {
   kpis: PdfStat[];
@@ -197,6 +198,8 @@ const clampPct = (n: number | null | undefined) => Math.max(0, Math.min(100, n ?
 const utilColor = (n: number | null | undefined) =>
   n === null || n === undefined ? GRAY : n >= 75 ? GREEN : n >= 50 ? AMBER : RED;
 const noshowColor = (n: number) => (n <= 5 ? GREEN : n <= 12 ? AMBER : RED);
+// Same cut-offs as the on-screen Coach Utilisation pill.
+const coachUtilColor = (n: number) => (n >= 60 ? GREEN : n >= 30 ? AMBER : RED);
 
 /** "2026-11-30" → "30 Nov 2026" (parsed as a plain date so no timezone shift). */
 const fmtIsoDate = (iso: string): string => {
@@ -481,6 +484,13 @@ export function buildSessions(d: SessionsData): PdfSessionsData {
       num(c.coaching),
       String(c.avgDuration),
       { text: pctText(c.noshowPct), color: noshowColor(c.noshowPct), bold: true },
+    ]),
+    coachRows: (d.coachBreakdown ?? []).map(c => [
+      { text: c.coachName, bold: true },
+      c.centreName,
+      num(c.totalSlots),
+      num(c.booked),
+      { text: pctText(c.utilisationPct), color: coachUtilColor(c.utilisationPct), bold: true },
     ]),
   };
 }
