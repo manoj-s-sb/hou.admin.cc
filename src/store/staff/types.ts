@@ -28,6 +28,8 @@ export interface StaffProfile {
   twoFactorAuth?: boolean;
   twoFactorMethod?: string;
   statusHistory?: unknown[];
+  /** Total (USD) this person may credit to member wallets. Empty/null = no limit. */
+  walletCreditLimit?: number | null;
 }
 
 export interface StaffDetails {
@@ -191,6 +193,8 @@ export interface StaffProfilePayload {
   documents: StaffDocumentEntry[];
   twoFactorAuth: boolean;
   twoFactorMethod: string;
+  /** Superadmin-only; the backend ignores it from anyone else. Null clears the limit. */
+  walletCreditLimit?: number | null;
 }
 
 // Descriptive coach-profile fields — only sent when 'coach' is one of the

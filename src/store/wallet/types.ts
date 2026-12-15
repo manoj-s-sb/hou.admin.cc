@@ -63,6 +63,55 @@ export interface WalletCreditRequest {
   email?: string;
   amount: number;
   reason: string;
+  /** Set when a multi-member credit's TOTAL exceeds the caller's remaining limit. */
+  requestApproval?: boolean;
+}
+
+/** The caller's own credit allowance (POST admin/wallets/credit-limit/get). */
+export interface WalletCreditLimitStatus {
+  unlimited: boolean;
+  limit: number | null;
+  used: number;
+  remaining: number | null;
+}
+
+/** Returned (HTTP 202) instead of WalletCreditResponse when a credit went to approval. */
+export interface WalletCreditPendingResponse {
+  status: 'pending_approval';
+  requestId: string;
+  userId: string;
+  userName: string;
+  amount: number;
+  currency: string;
+  remainingLimit: number;
+}
+
+export type WalletCreditRequestStatus = 'pending' | 'approved' | 'rejected';
+
+/** One over-limit credit request awaiting (or past) a superadmin's decision. */
+export interface WalletCreditRequestRow {
+  id: string;
+  status: WalletCreditRequestStatus;
+  userId: string;
+  userName: string;
+  amount: number;
+  currency: string;
+  reason: string;
+  requestedBy: string;
+  requestedByName: string;
+  requestedByEmail: string;
+  remainingAtRequest?: number;
+  createdAt: string;
+  decidedBy?: string;
+  decidedByName?: string;
+  decidedAt?: string;
+  decisionNote?: string | null;
+  transactionId?: string;
+}
+
+export interface WalletCreditRequestsResponse {
+  requests: WalletCreditRequestRow[];
+  pendingCount: number;
 }
 
 export interface WalletCreditResponse {

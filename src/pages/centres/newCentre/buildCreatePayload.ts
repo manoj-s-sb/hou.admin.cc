@@ -473,6 +473,14 @@ const buildFacility = (state: WizardState): ApiFacility => ({
   latitude: 0,
   longitude: 0,
   freeSlots: num(state.freeSlots),
+  // Centre-level Rules / Terms — only written once filled in and reviewed (see wizard save()).
+  ...(state.rulesAndTerms.trim()
+    ? {
+        rulesAndTerms: state.rulesAndTerms.trim(),
+        rulesReviewedAt: state.rulesReviewedAt,
+        rulesReviewedBy: state.rulesReviewedBy,
+      }
+    : {}),
   // Mirror the overall capacity onto the facility doc (matches the seed shape) so
   // Reports/analytics — which read facility.capacity.overallCapacity — reflect it.
   capacity: {
@@ -539,6 +547,13 @@ export function buildCreatePayload(
   // existing docs (matched by code) rather than treating this as a create.
   if (original) {
     facility.id = original.facility?.id;
+    // Admin emptied Rules / Terms on a centre that had them — the edit merges the patch
+    // into the saved doc, so omitting the keys would silently keep the old text.
+    if (!facility.rulesAndTerms && original.facility?.rulesAndTerms) {
+      facility.rulesAndTerms = '';
+      facility.rulesReviewedAt = '';
+      facility.rulesReviewedBy = '';
+    }
     membershipSalesFlow.id = original.membershipSalesFlow?.id;
     lanes.forEach(l => {
       l.id = original.lanes?.find(o => o.code === l.code)?.id;

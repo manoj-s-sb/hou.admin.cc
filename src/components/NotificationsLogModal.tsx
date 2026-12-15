@@ -7,6 +7,7 @@ import api from '../services';
 
 import DataTable from './Table/DataTable';
 import { TableColumn } from './Table/types';
+import WalletApprovalsPanel from './wallet/WalletApprovalsPanel';
 
 interface EmailLogRow {
   id: string;
@@ -27,6 +28,12 @@ interface EmailLogRow {
 interface NotificationsLogModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Superadmin only — adds a "Wallet approvals" tab for over-limit wallet credit requests. */
+  showApprovals?: boolean;
+  /** Tab to land on each time the panel opens (the bell opens on approvals when some are waiting). */
+  initialTab?: 'logs' | 'approvals';
+  /** Called after an approve/reject so the bell's pending badge can refresh. */
+  onApprovalsChanged?: () => void;
 }
 
 const DEFAULT_LIMIT = 20;
@@ -50,7 +57,14 @@ const STATUS_STYLES: Record<string, string> = {
  * admin/email-logs' backing service); status here is "sent" (handed to the
  * queue/provider), "failed", or "skipped" (service not configured).
  */
-const NotificationsLogModal = ({ isOpen, onClose }: NotificationsLogModalProps) => {
+const NotificationsLogModal = ({
+  isOpen,
+  onClose,
+  showApprovals = false,
+  initialTab = 'logs',
+  onApprovalsChanged,
+}: NotificationsLogModalProps) => {
+  const [tab, setTab] = useState<'logs' | 'approvals'>('logs');
   const [rows, setRows] = useState<EmailLogRow[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -101,6 +115,11 @@ const NotificationsLogModal = ({ isOpen, onClose }: NotificationsLogModalProps) 
       .catch(() => toast.error('Could not resend this email'))
       .finally(() => setResendingId(null));
   };
+
+  useEffect(() => {
+    if (isOpen) setTab(showApprovals ? initialTab : 'logs');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen) fetchPage(1, DEFAULT_LIMIT);
@@ -205,9 +224,13 @@ const NotificationsLogModal = ({ isOpen, onClose }: NotificationsLogModalProps) 
       >
         <div className="flex items-center justify-between border-b border-[#B3DADA] bg-gradient-to-r from-[#F8FAFA] to-[#EDF5F5] px-6 py-5">
           <div>
-            <h2 className="text-[18px] font-semibold text-[#21295A]">Email Logs</h2>
+            <h2 className="text-[18px] font-semibold text-[#21295A]">
+              {tab === 'approvals' ? 'Wallet Approvals' : 'Email Logs'}
+            </h2>
             <p className="mt-1 text-[12px] font-medium text-gray-500">
-              Every email sent from the portal — recipient, type, time and status
+              {tab === 'approvals'
+                ? 'Wallet credits above a staff member’s limit, waiting for a superadmin'
+                : 'Every email sent from the portal — recipient, type, time and status'}
             </p>
           </div>
           <button
@@ -220,94 +243,123 @@ const NotificationsLogModal = ({ isOpen, onClose }: NotificationsLogModalProps) 
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-6">
-          {/* ── Filters ─────────────────────────────────────────── */}
-          <div className="mb-4 overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
-            <div className="grid grid-cols-1 gap-4 px-4 py-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div>
-                <label
-                  className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-gray-400"
-                  htmlFor="log-recipient"
-                >
-                  Recipient
-                </label>
-                <input
-                  className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-[13px] text-gray-700 outline-none transition focus:border-[#21295A] focus:bg-white focus:ring-2 focus:ring-[#21295A]/10"
-                  id="log-recipient"
-                  placeholder="Search by email…"
-                  type="text"
-                  value={recipientEmail}
-                  onChange={e => setRecipientEmail(e.target.value)}
-                />
-              </div>
-              <div>
-                <label
-                  className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-gray-400"
-                  htmlFor="log-type"
-                >
-                  Type
-                </label>
-                <input
-                  className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-[13px] text-gray-700 outline-none transition focus:border-[#21295A] focus:bg-white focus:ring-2 focus:ring-[#21295A]/10"
-                  id="log-type"
-                  placeholder="e.g. tour_complete"
-                  type="text"
-                  value={emailType}
-                  onChange={e => setEmailType(e.target.value)}
-                />
-              </div>
-              <div>
-                <label
-                  className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-gray-400"
-                  htmlFor="log-start"
-                >
-                  From
-                </label>
-                <input
-                  className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-[13px] text-gray-700 outline-none transition focus:border-[#21295A] focus:bg-white focus:ring-2 focus:ring-[#21295A]/10"
-                  id="log-start"
-                  type="date"
-                  value={startDate}
-                  onChange={e => setStartDate(e.target.value)}
-                />
-              </div>
-              <div>
-                <label
-                  className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-gray-400"
-                  htmlFor="log-end"
-                >
-                  To
-                </label>
-                <input
-                  className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-[13px] text-gray-700 outline-none transition focus:border-[#21295A] focus:bg-white focus:ring-2 focus:ring-[#21295A]/10"
-                  id="log-end"
-                  type="date"
-                  value={endDate}
-                  onChange={e => setEndDate(e.target.value)}
-                />
-              </div>
-            </div>
+        {showApprovals && (
+          <div className="flex gap-1 border-b border-gray-100 bg-white px-6 pt-3">
+            {(
+              [
+                ['approvals', 'Wallet approvals'],
+                ['logs', 'Email logs'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                className={`-mb-px border-b-2 px-4 py-2 text-[13px] font-semibold transition ${
+                  tab === key
+                    ? 'border-[#21295A] text-[#21295A]'
+                    : 'border-transparent text-gray-500 hover:text-[#21295A]'
+                }`}
+                type="button"
+                onClick={() => setTab(key)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
+        )}
 
-          {/* ── Log ─────────────────────────────────────────────── */}
-          <div className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
-            <DataTable
-              columns={columns}
-              data={rows}
-              emptyState={{
-                subtitle: 'Try adjusting your filters',
-                title: 'No messages found',
-              }}
-              getRowId={row => row.id}
-              loading={isLoading}
-              page={page ? page - 1 : 0}
-              rowsPerPage={limit}
-              serverSide={true}
-              totalRows={total}
-              onPageChange={nextPage => fetchPage(nextPage + 1, limit)}
-              onRowsPerPageChange={rowsPerPage => fetchPage(1, rowsPerPage)}
-            />
-          </div>
+        <div className="flex-1 overflow-y-auto px-6 py-6">
+          {tab === 'approvals' && showApprovals && <WalletApprovalsPanel onChanged={onApprovalsChanged} />}
+          {tab === 'logs' && (
+            <>
+              {/* ── Filters ─────────────────────────────────────────── */}
+              <div className="mb-4 overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
+                <div className="grid grid-cols-1 gap-4 px-4 py-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div>
+                    <label
+                      className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-gray-400"
+                      htmlFor="log-recipient"
+                    >
+                      Recipient
+                    </label>
+                    <input
+                      className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-[13px] text-gray-700 outline-none transition focus:border-[#21295A] focus:bg-white focus:ring-2 focus:ring-[#21295A]/10"
+                      id="log-recipient"
+                      placeholder="Search by email…"
+                      type="text"
+                      value={recipientEmail}
+                      onChange={e => setRecipientEmail(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-gray-400"
+                      htmlFor="log-type"
+                    >
+                      Type
+                    </label>
+                    <input
+                      className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-[13px] text-gray-700 outline-none transition focus:border-[#21295A] focus:bg-white focus:ring-2 focus:ring-[#21295A]/10"
+                      id="log-type"
+                      placeholder="e.g. tour_complete"
+                      type="text"
+                      value={emailType}
+                      onChange={e => setEmailType(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-gray-400"
+                      htmlFor="log-start"
+                    >
+                      From
+                    </label>
+                    <input
+                      className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-[13px] text-gray-700 outline-none transition focus:border-[#21295A] focus:bg-white focus:ring-2 focus:ring-[#21295A]/10"
+                      id="log-start"
+                      type="date"
+                      value={startDate}
+                      onChange={e => setStartDate(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-gray-400"
+                      htmlFor="log-end"
+                    >
+                      To
+                    </label>
+                    <input
+                      className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-[13px] text-gray-700 outline-none transition focus:border-[#21295A] focus:bg-white focus:ring-2 focus:ring-[#21295A]/10"
+                      id="log-end"
+                      type="date"
+                      value={endDate}
+                      onChange={e => setEndDate(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* ── Log ─────────────────────────────────────────────── */}
+              <div className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
+                <DataTable
+                  columns={columns}
+                  data={rows}
+                  emptyState={{
+                    subtitle: 'Try adjusting your filters',
+                    title: 'No messages found',
+                  }}
+                  getRowId={row => row.id}
+                  loading={isLoading}
+                  page={page ? page - 1 : 0}
+                  rowsPerPage={limit}
+                  serverSide={true}
+                  totalRows={total}
+                  onPageChange={nextPage => fetchPage(nextPage + 1, limit)}
+                  onRowsPerPageChange={rowsPerPage => fetchPage(1, rowsPerPage)}
+                />
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>

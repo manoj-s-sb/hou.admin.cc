@@ -390,6 +390,10 @@ const ViewStaffMember: React.FC = () => {
                   explicitly assigned, so it's the superset field; Facility is dropped
                   rather than shown twice. */}
               <InfoCard label="Assigned Centres" value={centres} />
+              {/* Only shown when a limit has actually been set (blank = no limit). */}
+              {profile.walletCreditLimit !== null && profile.walletCreditLimit !== undefined && (
+                <InfoCard label="Wallet Credit Limit" value={`$${Number(profile.walletCreditLimit).toFixed(2)}`} />
+              )}
             </div>
           </div>
         </div>

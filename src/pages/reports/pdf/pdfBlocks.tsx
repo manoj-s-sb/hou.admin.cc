@@ -268,6 +268,14 @@ const SESSIONS_COLS: TableColumn[] = [
   { label: 'No-show', width: '10%', align: 'right' },
 ];
 
+const COACH_COLS: TableColumn[] = [
+  { label: 'Coach', width: '28%' },
+  { label: 'Centre', width: '28%' },
+  { label: 'Total Slots', width: '15%', align: 'right' },
+  { label: 'Booked', width: '14%', align: 'right' },
+  { label: 'Utilisation', width: '15%', align: 'right' },
+];
+
 const CAPACITY_COLS: TableColumn[] = [
   { label: 'Centre', width: '22%' },
   { label: 'Members', width: '11%', align: 'right' },
@@ -291,6 +299,7 @@ const SUBTITLE: Partial<Record<BlockId, string>> = {
   'sessions.distribution': 'Split by session type',
   'sessions.hoursByCentre': 'Batting vs bowling hours per centre',
   'sessions.centreTable': 'Per-centre session detail',
+  'sessions.coachUtilisation': 'Booked slots ÷ total slots per coach',
   'capacity.centreCapacity': 'Fill % with plan breakdown per centre',
   'capacity.planFill': 'Members vs capacity across network',
   'capacity.waitlist': 'Prospective members waiting, by centre',
@@ -377,6 +386,8 @@ export function renderBlock(id: BlockId, b: PdfBundle): React.ReactNode {
       );
     case 'sessions.centreTable':
       return b.sessions && frame(<PdfTable flush columns={SESSIONS_COLS} rows={b.sessions.centreRows} />, true);
+    case 'sessions.coachUtilisation':
+      return b.sessions && frame(<PdfTable flush columns={COACH_COLS} rows={b.sessions.coachRows} />, true);
 
     // capacity
     case 'capacity.kpis':

@@ -3,10 +3,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 
+import endpoints from '../constants/endpoints';
 import { ROUTES } from '../constants/routes';
 import { CentreNavProvider } from '../contexts/CentreNavContext';
 import { ACCESS_SCOPES } from '../rbac/constants';
-import { canRead } from '../rbac/permissions';
+import { canRead, isSuperAdmin } from '../rbac/permissions';
+import api from '../services';
 import { logout as logoutAction } from '../store/auth/reducers';
 import { persistor, RootState } from '../store/store';
 import { facilityScope } from '../utils/facilityScope';
@@ -28,6 +30,26 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
   const [isNotificationsLogOpen, setIsNotificationsLogOpen] = useState(false);
+  // Over-limit wallet credits waiting for a superadmin — drives the red badge on the bell.
+  const superAdmin = isSuperAdmin();
+  const [pendingApprovals, setPendingApprovals] = useState(0);
+
+  const refreshPendingApprovals = React.useCallback(() => {
+    if (!superAdmin) return;
+    api
+      .post(endpoints.wallets.creditRequestsCount, {})
+      .then(res => setPendingApprovals(Number(res.data?.data?.pending) || 0))
+      .catch(() => {
+        /* best-effort — a failed count never blocks the top bar */
+      });
+  }, [superAdmin]);
+
+  useEffect(() => {
+    if (!superAdmin) return undefined;
+    refreshPendingApprovals();
+    const timer = setInterval(refreshPendingApprovals, 60000);
+    return () => clearInterval(timer);
+  }, [superAdmin, refreshPendingApprovals]);
   const profileMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -112,12 +134,21 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                 by the same `notifications` module permission the backend already
                 enforces on /admin/email-logs — otherwise a restricted user saw
                 and could click a control that just 403'd. */}
-            {canRead(ACCESS_SCOPES.notifications) && (
+            {(canRead(ACCESS_SCOPES.notifications) || superAdmin) && (
               <button
-                aria-label="Email logs"
-                className="mr-3 rounded-xl border border-white/20 p-2.5 text-white/80 transition-all duration-200 hover:border-white/40 hover:bg-white/10 hover:text-white"
-                title="Email logs"
-                onClick={() => setIsNotificationsLogOpen(true)}
+                aria-label={
+                  pendingApprovals > 0 ? `Notifications, ${pendingApprovals} waiting for approval` : 'Email logs'
+                }
+                className="relative mr-3 rounded-xl border border-white/20 p-2.5 text-white/80 transition-all duration-200 hover:border-white/40 hover:bg-white/10 hover:text-white"
+                title={
+                  pendingApprovals > 0
+                    ? `${pendingApprovals} wallet credit request(s) waiting for approval`
+                    : 'Email logs'
+                }
+                onClick={() => {
+                  refreshPendingApprovals();
+                  setIsNotificationsLogOpen(true);
+                }}
               >
                 <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path
@@ -128,6 +159,11 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                   />
                   <path d="M13.73 21a2 2 0 0 1-3.46 0" strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} />
                 </svg>
+                {pendingApprovals > 0 && (
+                  <span className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-red-500 px-1.5 py-0.5 text-center text-[10px] font-bold leading-none text-white">
+                    {pendingApprovals > 99 ? '99+' : pendingApprovals}
+                  </span>
+                )}
               </button>
             )}
             <div ref={profileMenuRef} className="relative">
@@ -189,7 +225,16 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           </main>
         </div>
       </div>
-      <NotificationsLogModal isOpen={isNotificationsLogOpen} onClose={() => setIsNotificationsLogOpen(false)} />
+      <NotificationsLogModal
+        initialTab={pendingApprovals > 0 ? 'approvals' : 'logs'}
+        isOpen={isNotificationsLogOpen}
+        showApprovals={superAdmin}
+        onApprovalsChanged={refreshPendingApprovals}
+        onClose={() => {
+          setIsNotificationsLogOpen(false);
+          refreshPendingApprovals();
+        }}
+      />
     </CentreNavProvider>
   );
 };

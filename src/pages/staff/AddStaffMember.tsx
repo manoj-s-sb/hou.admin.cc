@@ -5,6 +5,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { buildRoute, ROUTES } from '../../constants/routes';
+import { isSuperAdmin } from '../../rbac';
 import { getCentres } from '../../store/centres/api';
 import {
   createStaff,
@@ -76,6 +77,7 @@ interface StaffDraft {
   countryCode: string;
   modulePerms: PermGrid;
   touchedModules: string[];
+  walletCreditLimit?: string;
 }
 
 // True only when the admin has actually entered something — an untouched form
@@ -199,6 +201,9 @@ const AddStaffMember: React.FC = () => {
   // refresh (on role change) only overwrites modules the admin hasn't customized.
   const [modulePerms, setModulePerms] = useState<PermGrid>(initialDraft?.modulePerms ?? {});
   const [touchedModules, setTouchedModules] = useState<Set<string>>(() => new Set(initialDraft?.touchedModules ?? []));
+  // Total this person may credit to member wallets (USD, kept as text while editing). Superadmin-only.
+  const [walletCreditLimit, setWalletCreditLimit] = useState<string>(initialDraft?.walletCreditLimit ?? '');
+  const canSetWalletLimit = isSuperAdmin();
   const [modulePermError, setModulePermError] = useState<string | null>(null);
 
   // Real centre catalogue for the Assigned Centres picker (centre-scoped levels).
@@ -431,6 +436,9 @@ const AddStaffMember: React.FC = () => {
       data.loginEmail && data.email && data.loginEmail.toLowerCase() !== data.email.toLowerCase()
     );
     setTwoFAEnabled(sp.twoFactorAuth ?? true);
+    setWalletCreditLimit(
+      sp.walletCreditLimit !== null && sp.walletCreditLimit !== undefined ? String(sp.walletCreditLimit) : ''
+    );
 
     // Pre-fill the Module Permissions grid from this member's saved data. Only
     // `custompermission` represents actual admin OVERRIDES — those module ids are
@@ -683,6 +691,10 @@ const AddStaffMember: React.FC = () => {
           hourlyRate: coachProfile.hourlyRate.trim() ? Number(coachProfile.hourlyRate) : null,
         }
       : undefined;
+  // Superadmin-only. Blank = no limit (null clears a saved one); omitted entirely for anyone else
+  // so the backend keeps whatever is stored.
+  const buildWalletLimitPayload = () =>
+    canSetWalletLimit ? { walletCreditLimit: walletCreditLimit.trim() ? Number(walletCreditLimit) : null } : {};
   const buildSelectedCertificationIds = (): string[] =>
     certifications.filter(c => profile.certifications[c.id]).map(c => c.id);
   // Never send a bare dial code with no actual number typed — profile.phone
@@ -706,6 +718,9 @@ const AddStaffMember: React.FC = () => {
       return 'Assign at least one centre for centre-scoped access';
     if (requiresCountry && !countryCode) return 'Select a country for country-scoped access';
     if (!loginEmail.trim()) return 'Login email is required';
+    if (canSetWalletLimit && walletCreditLimit.trim() && !(Number(walletCreditLimit) >= 0)) {
+      return 'Wallet credit limit must be 0 or more';
+    }
     if (isEditMode) return null;
     const pwError = validatePassword(defaultPassword);
     if (pwError) return pwError;
@@ -781,6 +796,7 @@ const AddStaffMember: React.FC = () => {
             documents: [...existingEntries, ...newDocEntries],
             twoFactorAuth: twoFAEnabled,
             twoFactorMethod: twoFAEnabled ? 'email' : '',
+            ...buildWalletLimitPayload(),
           },
           ...(profileImage ? { profileImageUrl: profileImage } : {}),
         })
@@ -826,6 +842,7 @@ const AddStaffMember: React.FC = () => {
           documents: newDocEntries,
           twoFactorAuth: twoFAEnabled,
           twoFactorMethod: twoFAEnabled ? 'email' : '',
+          ...buildWalletLimitPayload(),
         },
         loginEmail: (loginEmail || profile.email).trim(),
         defaultPassword,
@@ -955,6 +972,7 @@ const AddStaffMember: React.FC = () => {
       countryCode,
       modulePerms,
       touchedModules: Array.from(touchedModules),
+      walletCreditLimit,
     };
     if (staffDraftHasContent(draft)) saveStaffDraft(draft);
     else clearStaffDraft(); // back to blank — nothing left worth restoring
@@ -972,6 +990,7 @@ const AddStaffMember: React.FC = () => {
     countryCode,
     modulePerms,
     touchedModules,
+    walletCreditLimit,
   ]);
 
   useEffect(() => {
@@ -1089,6 +1108,7 @@ const AddStaffMember: React.FC = () => {
               accessLevel={accessLevel}
               accessLevels={accessLevels}
               assignedCentres={assignedCentres}
+              canSetWalletLimit={canSetWalletLimit}
               centres={centres}
               centresLoading={centresLoading}
               coachCode={existingCoachCode}
@@ -1111,10 +1131,12 @@ const AddStaffMember: React.FC = () => {
               selectedRoles={selectedRoles}
               showAssignedCentres={requiresAssignedCentres}
               showCountry={requiresCountry}
+              walletCreditLimit={walletCreditLimit}
               onChangeCentres={setAssignedCentres}
               onChangeCoachProfile={setCoachProfile}
               onChangeCountry={setCountryCode}
               onChangeModulePermissions={onChangeModulePermissions}
+              onChangeWalletCreditLimit={setWalletCreditLimit}
               onCreateAccessLevel={handleCreateAccessLevel}
               onCreateRole={handleCreateRole}
               onRemoveCoachPhoto={() => setCoachPhotoImage('')}

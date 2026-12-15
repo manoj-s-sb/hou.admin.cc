@@ -82,6 +82,10 @@ const initialState = (): WizardState => ({
   additionalGuestDiscountPct: null,
   extraSessionCost: null,
   keyDates: {},
+  rulesAndTerms: '',
+  rulesReviewed: false,
+  rulesReviewedAt: '',
+  rulesReviewedBy: '',
 });
 
 // Auto-generate short code: first 3 letters of city + 001 (e.g. DAL001).
@@ -98,7 +102,8 @@ const DRAFT_KEY = 'newCentreWizardDraft';
 const loadDraft = (): WizardState | null => {
   try {
     const raw = localStorage.getItem(DRAFT_KEY);
-    return raw ? (JSON.parse(raw) as WizardState) : null;
+    // Merge over defaults so a draft saved before Rules / Terms existed still loads.
+    return raw ? { ...initialState(), ...(JSON.parse(raw) as WizardState) } : null;
   } catch {
     return null; // corrupt/old-shape draft — fall back to a blank wizard rather than crash
   }
@@ -315,6 +320,8 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch]);
   const membershipPlans = useSelector((state: RootState) => state.memberships.plans);
+  const adminEmail = useSelector((state: RootState) => state.auth.user?.email) ?? '';
+  const rulesCardRef = useRef<HTMLDivElement>(null);
   const catalogue: PlanMeta[] = useMemo(() => toPlanCatalogue(membershipPlans), [membershipPlans]);
 
   const isEdit = Boolean(initialBundle);
@@ -784,6 +791,20 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
         scrollToFirstError();
         return;
       }
+    }
+    // Rules / Terms: a new centre must have the text AND the reviewed tick. An existing
+    // centre may stay without it, but once text is present it must be reviewed too.
+    const rulesText = s.rulesAndTerms.trim();
+    if ((!isEdit || rulesText) && (!rulesText || !s.rulesReviewed)) {
+      setShowErrors(true);
+      toast.error(
+        !rulesText
+          ? 'Add the centre Rules / Terms before saving.'
+          : 'Tick "I have reviewed the rules and terms" before saving.',
+        { id: 'wizard-step-error' }
+      );
+      rulesCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
     }
     setSaving(true);
     const finalState: WizardState = { ...s, status: saveStatus };
@@ -2296,6 +2317,75 @@ const NewCentreWizard: React.FC<Props> = ({ onClose, onSaved, initialBundle }) =
                     );
                   })}
                 </div>
+              </div>
+
+              {/* Centre-level Rules / Terms — replaces the per-facility Rules and Guidelines */}
+              <div
+                ref={rulesCardRef}
+                style={{
+                  border: '1px solid var(--border)',
+                  borderRadius: 12,
+                  padding: 22,
+                  marginBottom: 22,
+                }}
+              >
+                <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--navy)', marginBottom: 4 }}>
+                  Rules / Terms{' '}
+                  {!isEdit && <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>}
+                </div>
+                <div className="cmx-hint" style={{ marginBottom: 12 }}>
+                  One set of rules and terms for the whole centre — cancellation policy, facility rules, usage
+                  guidelines.
+                </div>
+                <textarea
+                  className="cmx-field"
+                  placeholder="Write the rules and terms for this centre…"
+                  rows={6}
+                  style={{
+                    width: '100%',
+                    resize: 'vertical',
+                    ...(showErrors && !isEdit && !s.rulesAndTerms.trim() ? { borderColor: '#dc2626' } : {}),
+                  }}
+                  value={s.rulesAndTerms}
+                  onChange={e =>
+                    // Editing the text un-ticks "reviewed" so the new wording is re-confirmed.
+                    set({
+                      rulesAndTerms: e.target.value,
+                      rulesReviewed: false,
+                      rulesReviewedAt: '',
+                      rulesReviewedBy: '',
+                    })
+                  }
+                />
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, cursor: 'pointer' }}>
+                  <input
+                    checked={s.rulesReviewed}
+                    className="h-[14px] w-[14px] accent-cmx-blue"
+                    disabled={!s.rulesAndTerms.trim()}
+                    type="checkbox"
+                    onChange={e =>
+                      set({
+                        rulesReviewed: e.target.checked,
+                        rulesReviewedAt: e.target.checked ? new Date().toISOString() : '',
+                        rulesReviewedBy: e.target.checked ? adminEmail : '',
+                      })
+                    }
+                  />
+                  <span style={{ fontSize: 13, color: 'var(--navy)', fontWeight: 600 }}>
+                    I have reviewed the rules and terms
+                  </span>
+                </label>
+                {showErrors && s.rulesAndTerms.trim() && !s.rulesReviewed && (
+                  <div style={{ color: '#dc2626', fontSize: 12, marginTop: 6 }}>
+                    Tick the box to confirm you have reviewed the rules and terms.
+                  </div>
+                )}
+                {s.rulesReviewed && s.rulesReviewedAt && (
+                  <div className="cmx-hint" style={{ marginTop: 6 }}>
+                    Reviewed{s.rulesReviewedBy ? ` by ${s.rulesReviewedBy}` : ''} on{' '}
+                    {new Date(s.rulesReviewedAt).toLocaleString()}
+                  </div>
+                )}
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>

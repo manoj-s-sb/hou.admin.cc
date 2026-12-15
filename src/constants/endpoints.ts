@@ -224,6 +224,15 @@ const endpoints = {
     balances: `${API_PREFIX}/admin/wallets/balances`,
     // POST — superadmin only (403 for every other role). { userId | email, amount, reason }.
     credit: `${API_PREFIX}/admin/wallets/credit`,
+    // POST — the caller's own credit allowance { unlimited, limit, used, remaining }.
+    creditLimit: `${API_PREFIX}/admin/wallets/credit-limit/get`,
+    // POST { status?, limit? } — over-limit credit requests. Superadmin sees all, others their own.
+    creditRequestsList: `${API_PREFIX}/admin/wallets/credit-requests/list`,
+    // POST — { pending } count for the bell badge. Superadmin only.
+    creditRequestsCount: `${API_PREFIX}/admin/wallets/credit-requests/counts`,
+    // POST { requestId, note? } — superadmin only. Approve credits the wallet now.
+    creditRequestsApprove: `${API_PREFIX}/admin/wallets/credit-requests/approve`,
+    creditRequestsReject: `${API_PREFIX}/admin/wallets/credit-requests/reject`,
   },
   // NE-1: central notifications log. GET, every filter optional (recipient_email,
   // email_type, facility_code, start_date, end_date, skip, limit) — called with
