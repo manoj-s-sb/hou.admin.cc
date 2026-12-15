@@ -237,6 +237,12 @@ const endpoints = {
   // NE-1: central notifications log. GET, every filter optional (recipient_email,
   // email_type, facility_code, start_date, end_date, skip, limit) — called with
   // none of them, lists every outbound email across the whole portal, newest first.
+  // The bell icon's in-app notifications (the caller's own).
+  inbox: {
+    list: `${API_PREFIX}/admin/inbox/list`,
+    unreadCount: `${API_PREFIX}/admin/inbox/unread-count`,
+    markRead: `${API_PREFIX}/admin/inbox/mark-read`,
+  },
   emailLogs: `${API_PREFIX}/admin/email-logs`,
   // Manual retry for a failed, retryable email — POST { retryDocId, facilityCode? }.
   // Surfaced as "Resend" on a failed row that still has an actionable emailretry

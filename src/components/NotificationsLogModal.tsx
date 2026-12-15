@@ -5,6 +5,7 @@ import { toast } from 'react-hot-toast';
 import endpoints from '../constants/endpoints';
 import api from '../services';
 
+import InboxPanel, { InboxLink } from './InboxPanel';
 import DataTable from './Table/DataTable';
 import { TableColumn } from './Table/types';
 import WalletApprovalsPanel from './wallet/WalletApprovalsPanel';
@@ -31,7 +32,13 @@ interface NotificationsLogModalProps {
   /** Superadmin only — adds a "Wallet approvals" tab for over-limit wallet credit requests. */
   showApprovals?: boolean;
   /** Tab to land on each time the panel opens (the bell opens on approvals when some are waiting). */
-  initialTab?: 'logs' | 'approvals';
+  initialTab?: 'inbox' | 'logs' | 'approvals';
+  /** Email logs tab — only for users with the Notifications permission. */
+  showLogs?: boolean;
+  /** Called after notifications are marked read so the bell badge can refresh. */
+  onInboxChanged?: () => void;
+  /** Called when a notification with a portal route is clicked. */
+  onOpenLink?: (link: InboxLink) => void;
   /** Called after an approve/reject so the bell's pending badge can refresh. */
   onApprovalsChanged?: () => void;
 }
@@ -61,10 +68,13 @@ const NotificationsLogModal = ({
   isOpen,
   onClose,
   showApprovals = false,
-  initialTab = 'logs',
+  initialTab = 'inbox',
+  showLogs = false,
+  onInboxChanged,
+  onOpenLink,
   onApprovalsChanged,
 }: NotificationsLogModalProps) => {
-  const [tab, setTab] = useState<'logs' | 'approvals'>('logs');
+  const [tab, setTab] = useState<'inbox' | 'logs' | 'approvals'>('inbox');
   const [rows, setRows] = useState<EmailLogRow[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -117,12 +127,12 @@ const NotificationsLogModal = ({
   };
 
   useEffect(() => {
-    if (isOpen) setTab(showApprovals ? initialTab : 'logs');
+    if (isOpen) setTab(initialTab === 'approvals' && !showApprovals ? 'inbox' : initialTab);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   useEffect(() => {
-    if (isOpen) fetchPage(1, DEFAULT_LIMIT);
+    if (isOpen && showLogs) fetchPage(1, DEFAULT_LIMIT);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
@@ -225,12 +235,14 @@ const NotificationsLogModal = ({
         <div className="flex items-center justify-between border-b border-[#B3DADA] bg-gradient-to-r from-[#F8FAFA] to-[#EDF5F5] px-6 py-5">
           <div>
             <h2 className="text-[18px] font-semibold text-[#21295A]">
-              {tab === 'approvals' ? 'Wallet Approvals' : 'Email Logs'}
+              {tab === 'approvals' ? 'Wallet Approvals' : tab === 'inbox' ? 'Notifications' : 'Email Logs'}
             </h2>
             <p className="mt-1 text-[12px] font-medium text-gray-500">
               {tab === 'approvals'
                 ? 'Wallet credits above a staff member’s limit, waiting for a superadmin'
-                : 'Every email sent from the portal — recipient, type, time and status'}
+                : tab === 'inbox'
+                  ? 'Updates for you from across the portal'
+                  : 'Every email sent from the portal — recipient, type, time and status'}
             </p>
           </div>
           <button
@@ -243,33 +255,46 @@ const NotificationsLogModal = ({
           </button>
         </div>
 
-        {showApprovals && (
+        {(showApprovals || showLogs) && (
           <div className="flex gap-1 border-b border-gray-100 bg-white px-6 pt-3">
             {(
               [
-                ['approvals', 'Wallet approvals'],
-                ['logs', 'Email logs'],
+                ['inbox', 'Notifications', true],
+                ['approvals', 'Wallet approvals', showApprovals],
+                ['logs', 'Email logs', showLogs],
               ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                className={`-mb-px border-b-2 px-4 py-2 text-[13px] font-semibold transition ${
-                  tab === key
-                    ? 'border-[#21295A] text-[#21295A]'
-                    : 'border-transparent text-gray-500 hover:text-[#21295A]'
-                }`}
-                type="button"
-                onClick={() => setTab(key)}
-              >
-                {label}
-              </button>
-            ))}
+            )
+              .filter(t => t[2])
+              .map(([key, label]) => (
+                <button
+                  key={key}
+                  className={`-mb-px border-b-2 px-4 py-2 text-[13px] font-semibold transition ${
+                    tab === key
+                      ? 'border-[#21295A] text-[#21295A]'
+                      : 'border-transparent text-gray-500 hover:text-[#21295A]'
+                  }`}
+                  type="button"
+                  onClick={() => setTab(key)}
+                >
+                  {label}
+                </button>
+              ))}
           </div>
         )}
 
         <div className="flex-1 overflow-y-auto px-6 py-6">
+          {tab === 'inbox' && (
+            <InboxPanel
+              onChanged={onInboxChanged}
+              onOpenLink={link => {
+                if (link.tab === 'approvals' && showApprovals) setTab('approvals');
+                else if (link.tab === 'logs' && showLogs) setTab('logs');
+                onOpenLink?.(link);
+              }}
+            />
+          )}
           {tab === 'approvals' && showApprovals && <WalletApprovalsPanel onChanged={onApprovalsChanged} />}
-          {tab === 'logs' && (
+          {tab === 'logs' && showLogs && (
             <>
               {/* ── Filters ─────────────────────────────────────────── */}
               <div className="mb-4 overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
