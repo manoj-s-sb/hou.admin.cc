@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
@@ -36,7 +36,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   // Unread items in the signed-in user's own bell inbox — drives the red badge.
   const [unreadCount, setUnreadCount] = useState(0);
 
-  const refreshPendingApprovals = React.useCallback(() => {
+  const refreshPendingApprovals = useCallback(() => {
     if (!superAdmin) return;
     api
       .post(endpoints.wallets.creditRequestsCount, {})
@@ -46,7 +46,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       });
   }, [superAdmin]);
 
-  const refreshUnread = React.useCallback(() => {
+  const refreshUnread = useCallback(() => {
     api
       .post(endpoints.inbox.unreadCount, {})
       .then(res => setUnreadCount(Number(res.data?.data?.unreadCount) || 0))
