@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import endpoints from '../constants/endpoints';
+import { SIDEBAR_FIXED_MIN_WIDTH } from '../constants/layout';
 import { MENU_GROUPS, type MenuItem } from '../constants/menus';
 import { ROUTES, buildRoute } from '../constants/routes';
 import { useCentreNav } from '../contexts/CentreNavContext';
@@ -216,7 +217,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen = true, onClose }) => {
   const visibleGroups = backendGroups.length > 0 ? backendGroups : fallbackGroups;
 
   const closeOnMobile = () => {
-    if (window.innerWidth < 1024 && onClose) onClose();
+    if (window.innerWidth < SIDEBAR_FIXED_MIN_WIDTH && onClose) onClose();
   };
 
   const handleOverlayKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -233,7 +234,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen = true, onClose }) => {
       {isOpen && (
         <div
           aria-label="Close sidebar overlay"
-          className="fixed inset-0 z-40 bg-black bg-opacity-50 transition-opacity lg:hidden"
+          className="fixed inset-0 z-40 bg-black bg-opacity-50 transition-opacity nav:hidden"
           role="button"
           tabIndex={0}
           onClick={onClose}
@@ -243,15 +244,15 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen = true, onClose }) => {
 
       {/* Sidebar */}
       <div
-        className={`fixed left-0 top-0 z-50 flex h-screen w-64 flex-col border-r border-gray-200 shadow-sm transition-transform duration-300 ease-in-out ${isOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0`}
+        className={`fixed left-0 top-0 z-50 flex h-screen w-64 flex-col border-r border-gray-200 shadow-sm transition-transform duration-300 ease-in-out ${isOpen ? 'translate-x-0' : '-translate-x-full'} nav:translate-x-0`}
         style={{ backgroundImage: 'linear-gradient(-79.8deg, #5FACFF 0%, #324B9C 108.02%)' }}
       >
         {/* Header with close button for mobile */}
         <div className="relative flex h-20 shrink-0 items-center justify-center border-b border-white/10 px-4">
-          <img alt="Future of Cricket" className="h-10 w-auto" src="/assets/four_logo.svg" />
+          <img alt="Future of Cricket" className="h-10 w-auto" src="/assets/four_logo_white.svg" />
           <button
             aria-label="Close sidebar"
-            className="absolute right-4 rounded-lg p-2 text-white/70 transition-colors hover:bg-white/10 hover:text-white lg:hidden"
+            className="absolute right-4 rounded-lg p-2 text-white/70 transition-colors hover:bg-white/10 hover:text-white nav:hidden"
             onClick={onClose}
           >
             <CloseIcon />
