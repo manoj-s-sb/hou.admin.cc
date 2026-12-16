@@ -483,9 +483,9 @@ const Members = () => {
 
       {/* ── Stats Row ───────────────────────────────────────── */}
       {membersCount && (
-        <div className="mb-5 grid grid-cols-6 gap-3">
+        <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {/* Section label — Subscription Overview */}
-          <p className="col-span-6 text-[11px] font-semibold uppercase tracking-widest text-gray-400">
+          <p className="col-span-full text-[11px] font-semibold uppercase tracking-widest text-gray-400">
             Subscription Overview
           </p>
 
@@ -553,7 +553,7 @@ const Members = () => {
           </div>
 
           {/* Section label — Subscription Plans */}
-          <p className="col-span-6 mt-1 text-[11px] font-semibold uppercase tracking-widest text-[#6e6e6e]">
+          <p className="col-span-full mt-1 text-[11px] font-semibold uppercase tracking-widest text-[#6e6e6e]">
             Subscription Plans
           </p>
 

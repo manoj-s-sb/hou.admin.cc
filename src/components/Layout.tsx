@@ -4,6 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 
 import endpoints from '../constants/endpoints';
+import { SIDEBAR_FIXED_MIN_WIDTH } from '../constants/layout';
 import { ROUTES } from '../constants/routes';
 import { CentreNavProvider } from '../contexts/CentreNavContext';
 import { ACCESS_SCOPES } from '../rbac/constants';
@@ -101,7 +102,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   // Handle sidebar state on resize
   useEffect(() => {
     const checkDesktop = () => {
-      const desktop = window.innerWidth >= 1024;
+      const desktop = window.innerWidth >= SIDEBAR_FIXED_MIN_WIDTH;
       setIsDesktop(desktop);
       // On desktop, sidebar is always visible via CSS, so we can reset mobile state
       if (desktop) {
@@ -120,7 +121,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     <CentreNavProvider>
       <div className="flex min-h-screen">
         <Sidebar isOpen={isSidebarOpen || isDesktop} onClose={() => setIsSidebarOpen(false)} />
-        <div className="flex h-screen w-full flex-col overflow-hidden lg:ml-64">
+        <div className="flex h-screen w-full flex-col overflow-hidden nav:ml-64">
           <header
             className="sticky top-0 z-30 flex h-20 shrink-0 items-center justify-between border-b border-[#21295A] px-4 sm:px-6 lg:px-8"
             style={{ backgroundImage: 'linear-gradient(-79.8deg, #5FACFF 0%, #324B9C 108.02%)' }}
@@ -128,7 +129,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             {/* Mobile Menu Button */}
             <button
               aria-label="Open sidebar"
-              className="rounded-xl border border-white/20 p-2.5 text-white/80 transition-all duration-200 hover:border-white/40 hover:bg-white/10 hover:text-white lg:hidden"
+              className="rounded-xl border border-white/20 p-2.5 text-white/80 transition-all duration-200 hover:border-white/40 hover:bg-white/10 hover:text-white nav:hidden"
               onClick={() => setIsSidebarOpen(true)}
             >
               <svg
