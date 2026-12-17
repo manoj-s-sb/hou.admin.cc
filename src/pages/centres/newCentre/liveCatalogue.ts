@@ -5,12 +5,11 @@
  * Membership Plans page shows up here for selection without a redeploy —
  * no more hardcoded PLAN_CATALOGUE.
  */
+import { getPlanColour } from '../../../utils/planColour';
+
 import type { WizardPlanRow } from '../../../store/centres/types';
 import type { MembershipPlan } from '../../../store/memberships/types';
 import type { PlanMeta } from '../constants';
-
-// Rotates for any plan whose colour wasn't set on the Membership Plans page.
-const FALLBACK_PALETTE = ['#21295A', '#008482', '#d97706', '#0891b2', '#7c3aed', '#d42b2b', '#059669', '#be185d'];
 
 // MP-10: the plan's own tags ARE the wizard's demographic language now — no
 // more guessed mapping from a fixed adult/junior/family shape onto a different
@@ -28,10 +27,10 @@ const demographicsOf = (plan: MembershipPlan): string[] =>
 export const toPlanCatalogue = (plans: MembershipPlan[]): PlanMeta[] =>
   plans
     .filter(p => p.status !== 'archived')
-    .map((p, i) => ({
+    .map(p => ({
       id: p.code,
       name: p.name,
-      colour: p.colour || FALLBACK_PALETTE[i % FALLBACK_PALETTE.length],
+      colour: p.colour || getPlanColour(p.code),
       access: p.accessHours || p.accessType,
       fortnightly: p.fortnightlyPrice,
       offersAnnual: p.offersAnnual,

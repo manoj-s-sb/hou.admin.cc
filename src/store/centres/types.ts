@@ -6,7 +6,7 @@
  *   2. Domain / wizard models the UI speaks: Centre, WizardState, PlanMeta, …
  *   3. The Redux slice state shape (CentresInitialState + initialState).
  *
- * Spellings are kept verbatim from the backend spec (note `freeSolts`).
+ * Spellings are kept verbatim from the backend spec.
  */
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -76,7 +76,13 @@ export interface FacilitySummary {
   timezone: string;
   latitude: number;
   longitude: number;
-  freeSolts: number; // sic — backend spelling
+  freeSlots?: number;
+  /** Legacy misspelling still present on older documents; no longer written. */
+  freeSolts?: number;
+  /** Centre-level Rules / Terms (replaces the per-facility Rules and Guidelines). */
+  rulesAndTerms?: string;
+  rulesReviewedAt?: string;
+  rulesReviewedBy?: string;
   createdAt: string;
   updatedAt: string;
   /** Raw rollup as the API sends it; mapped into `kpi` by the getCentres thunk. */
@@ -168,7 +174,13 @@ export interface ApiFacility {
   status: CentreApiStatus;
   latitude: number;
   longitude: number;
-  freeSolts: number; // sic
+  freeSlots: number;
+  /** Legacy misspelling on older documents; no longer written. */
+  freeSolts?: number;
+  /** Centre-level Rules / Terms. Omitted when empty; sent as '' only to clear a saved value. */
+  rulesAndTerms?: string;
+  rulesReviewedAt?: string;
+  rulesReviewedBy?: string;
   // Overall member-slot capacity mirrored onto the facility doc so analytics
   // (Reports) can read it directly. The sales-flow doc's capacity.total remains
   // the source of truth; this write keeps the two in sync.
@@ -866,6 +878,7 @@ export interface WizardState {
   // Step 2
   overallCapacity: number | '';
   foundationPool: number | '';
+  freeSlots: number | '';
   battingLanes: number | '';
   multipurposeLanes: number | '';
   facilities: string[];
@@ -882,6 +895,12 @@ export interface WizardState {
   // backend action (no lifecycle endpoint exists) — carried through as a facility
   // field for whenever that lands. Empty/absent = not scheduled for that behavior.
   keyDates: CentreKeyDates;
+  // Review — centre-level Rules / Terms. Reviewed flag + who/when are set when the admin
+  // ticks "I have reviewed"; editing the text un-ticks it so it must be re-reviewed.
+  rulesAndTerms: string;
+  rulesReviewed: boolean;
+  rulesReviewedAt: string;
+  rulesReviewedBy: string;
 }
 
 export interface CentreKeyDates {
@@ -930,8 +949,8 @@ export interface AdditionalFacility {
    * hidden in favour of a single "24 Hours" toggle. */
   is24Hours?: boolean;
   images?: WizardFacilityImage[];
-  /** Shown to members/guests — same field as the Facilities page's Edit
-   * modal's "Rules and Guidelines" textarea (ApiProductInput.description). */
+  /** Legacy per-facility rules text (ApiProductInput.description). No longer edited in
+   * the UI — replaced by the centre-level Rules / Terms — but preserved on save. */
   description?: string;
   /** How many days ahead a member can book this facility — same field as the
    * Facilities page's Edit modal (ApiProductInput.sessionRules.advanceBookingDays). */

@@ -39,6 +39,7 @@ export type BlockId =
   | 'sessions.distribution'
   | 'sessions.hoursByCentre'
   | 'sessions.centreTable'
+  | 'sessions.coachUtilisation'
   | 'capacity.kpis'
   | 'capacity.centreCapacity'
   | 'capacity.planFill'
@@ -71,6 +72,7 @@ export const BLOCKS: BlockDef[] = [
   { id: 'sessions.distribution', section: 'sessions', label: 'Session Distribution' },
   { id: 'sessions.hoursByCentre', section: 'sessions', label: 'Session Hours by Centre' },
   { id: 'sessions.centreTable', section: 'sessions', label: 'Centre Sessions' },
+  { id: 'sessions.coachUtilisation', section: 'sessions', label: 'Coach Utilisation' },
 
   { id: 'capacity.kpis', section: 'capacity', label: 'Key figures' },
   { id: 'capacity.centreCapacity', section: 'capacity', label: 'Centre Capacity' },

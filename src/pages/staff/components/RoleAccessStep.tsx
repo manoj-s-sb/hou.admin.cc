@@ -2,7 +2,14 @@ import React, { useMemo, useState } from 'react';
 
 import { countryFlag } from '../../centres/constants';
 import { AccessLevelConfig, CoachProfileFormState, MenuMasterItem, RoleConfig } from '../types';
-import { INPUT_CLASS, isValidDescription, isValidDisplayName, LABEL_CLASS, MIN_DESCRIPTION_LENGTH } from '../utils';
+import {
+  INPUT_CLASS,
+  isCentreScopedLevel,
+  isValidDescription,
+  isValidDisplayName,
+  LABEL_CLASS,
+  MIN_DESCRIPTION_LENGTH,
+} from '../utils';
 
 import AccessLevelCard from './AccessLevelCard';
 import ModulePermissionsSection, { type PermGrid } from './ModulePermissionsSection';
@@ -87,6 +94,8 @@ interface RoleAccessStepProps {
   roles: RoleConfig[];
   selectedRoles: Record<string, boolean>;
   onToggleRole: (id: string) => void;
+  /** Only Staff / Coach roles selected → Country and Global access levels are disabled. */
+  facilityOnly?: boolean;
   accessLevels: AccessLevelConfig[];
   accessLevel: string | null;
   onSelectAccessLevel: (id: string) => void;
@@ -134,6 +143,10 @@ interface RoleAccessStepProps {
   existingCoachPhotoUrl: string;
   onSelectCoachPhoto: (file: File | null) => void;
   onRemoveCoachPhoto: () => void;
+  // Wallet credit limit — superadmin-only field, shown while Wallet Transactions has Edit ticked.
+  canSetWalletLimit?: boolean;
+  walletCreditLimit?: string;
+  onChangeWalletCreditLimit?: (next: string) => void;
 }
 
 // "🇺🇸 Houston, TX" — flag + name + state/city, mirroring the design.
@@ -146,6 +159,7 @@ const RoleAccessStep: React.FC<RoleAccessStepProps> = ({
   roles,
   selectedRoles,
   onToggleRole,
+  facilityOnly = false,
   accessLevels,
   accessLevel,
   onSelectAccessLevel,
@@ -177,6 +191,9 @@ const RoleAccessStep: React.FC<RoleAccessStepProps> = ({
   existingCoachPhotoUrl,
   onSelectCoachPhoto,
   onRemoveCoachPhoto,
+  canSetWalletLimit = false,
+  walletCreditLimit = '',
+  onChangeWalletCreditLimit,
 }) => {
   const [showOther, setShowOther] = useState(false);
   const [otherInput, setOtherInput] = useState('');
@@ -462,6 +479,8 @@ const RoleAccessStep: React.FC<RoleAccessStepProps> = ({
             {accessLevels.map(level => (
               <AccessLevelCard
                 key={level.id}
+                disabled={facilityOnly && !isCentreScopedLevel(level)}
+                disabledReason="Staff and Coach roles can only have Facility level access"
                 level={level}
                 selected={accessLevel === level.id}
                 onSelect={() => onSelectAccessLevel(level.id)}
@@ -718,6 +737,31 @@ const RoleAccessStep: React.FC<RoleAccessStepProps> = ({
           value={modulePermissions}
           onChange={onChangeModulePermissions}
         />
+      )}
+
+      {/* Wallet credit limit — only meaningful (and only shown) once this person can credit
+          wallets. Total allowance in USD across any number of members; it never refills — a
+          superadmin raises it here. Anything beyond it goes to a superadmin for approval. */}
+      {canSetWalletLimit && modulePermissions?.wallettransactions?.edit && onChangeWalletCreditLimit && (
+        <div className="mt-6 rounded-xl border border-gray-200 bg-white px-5 py-4">
+          <label className={LABEL_CLASS} htmlFor="wallet-credit-limit">
+            Wallet Credit Limit (USD)
+          </label>
+          <input
+            className={INPUT_CLASS}
+            id="wallet-credit-limit"
+            min={0}
+            placeholder="No limit"
+            step="0.01"
+            type="number"
+            value={walletCreditLimit ?? ''}
+            onChange={e => onChangeWalletCreditLimit(e.target.value)}
+          />
+          <p className="mt-1.5 text-[12px] text-gray-500">
+            The total this person can credit to member wallets, across any number of members. It does not refill — raise
+            it here when needed. Credits beyond it are sent to a superadmin for approval. Leave blank for no limit.
+          </p>
+        </div>
       )}
     </div>
   );

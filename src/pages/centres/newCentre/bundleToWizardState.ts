@@ -395,6 +395,11 @@ export function bundleToWizardState(bundle: CentreBundle): WizardState {
       num(facility.freeSolts) ||
       num((membershipSalesFlow?.foundationMembership as Record<string, unknown>)?.pool) ||
       '',
+    freeSlots: num(facility.freeSlots) || '',
+    rulesAndTerms: facility.rulesAndTerms ?? '',
+    rulesReviewed: Boolean(facility.rulesAndTerms?.trim() && facility.rulesReviewedAt),
+    rulesReviewedAt: facility.rulesReviewedAt ?? '',
+    rulesReviewedBy: facility.rulesReviewedBy ?? '',
     battingLanes: laneCount('batting'),
     // Real lane documents use "hybrid" — see buildCreatePayload.ts.
     multipurposeLanes: laneCount('hybrid'),

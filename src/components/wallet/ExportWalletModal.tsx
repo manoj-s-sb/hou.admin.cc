@@ -286,18 +286,23 @@ const ExportWalletModal = ({ isOpen, onClose, facilityCode }: ExportWalletModalP
 
         <div className="flex justify-end gap-3 border-t border-gray-100 px-6 py-4">
           <button
-            className="rounded-xl border border-gray-200 px-5 py-2.5 text-[13px] font-semibold text-gray-600 transition hover:bg-gray-50"
+            className="rounded-lg border border-gray-200 px-4 py-2 text-[12px] font-semibold text-gray-600 transition hover:bg-gray-50"
             type="button"
             onClick={onClose}
           >
             Cancel
           </button>
           <button
-            className="rounded-xl bg-[#21295A] px-5 py-2.5 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#2d3570] disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex items-center gap-1.5 rounded-lg bg-[#21295A] px-4 py-2 text-[12px] font-semibold text-white shadow-sm transition hover:bg-[#2d3570] disabled:cursor-not-allowed disabled:opacity-40"
             disabled={!canDownload}
             type="button"
             onClick={handleDownload}
           >
+            <svg fill="none" height={13} stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24" width={13}>
+              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" x2="12" y1="15" y2="3" />
+            </svg>
             {isDownloading ? 'Preparing…' : 'Download'}
           </button>
         </div>

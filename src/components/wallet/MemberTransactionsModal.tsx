@@ -113,7 +113,7 @@ const MemberTransactionsModal = ({ isOpen, onClose, userId, memberName }: Member
 
   return (
     <div
-      className="fixed bottom-0 left-0 right-0 top-20 z-40 flex items-center justify-center bg-black bg-opacity-50 p-4 sm:p-6 lg:left-64"
+      className="fixed bottom-0 left-0 right-0 top-20 z-40 flex items-center justify-center bg-black bg-opacity-50 p-4 sm:p-6 nav:left-64"
       role="button"
       tabIndex={0}
       onClick={e => {

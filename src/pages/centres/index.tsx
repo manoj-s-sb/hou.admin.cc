@@ -195,7 +195,7 @@ const CentreManagement: React.FC = () => {
             ))}
           </div>
         </div>
-        <div className="flex h-11 w-[340px] items-center gap-2.5 rounded-xl border border-[#e0e0e0] px-3.5">
+        <div className="flex h-11 w-full items-center gap-2.5 rounded-xl border border-[#e0e0e0] px-3.5 sm:w-[340px]">
           <svg
             className="h-[18px] w-[18px] shrink-0 text-[#6e6e6e]"
             fill="none"

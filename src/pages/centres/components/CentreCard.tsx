@@ -1,5 +1,6 @@
 import React from 'react';
 
+import { getPlanColour } from '../../../utils/planColour';
 import { centreColour, countryFlag } from '../constants';
 
 import type { CentreApiStatus, FacilitySummary } from '../../../store/centres/types';
@@ -11,12 +12,12 @@ const STATUS_META: Record<CentreApiStatus, { label: string; pill: string; dot: s
   suspended: { label: 'Suspended', pill: 'bg-[rgba(212,43,43,0.15)] text-[#d42b2b]', dot: 'bg-red-500' },
 };
 
-// Plan accents reuse the centre palette tones so the chips stay on-brand.
-const PLAN_META: { key: string; label: string; dot: string }[] = [
-  { key: 'premium', label: 'Premium', dot: 'bg-[#7c3aed]' },
-  { key: 'standard', label: 'Standard', dot: 'bg-cmx-blue' },
-  { key: 'family', label: 'Family', dot: 'bg-cmx-green' },
-  { key: 'offpeak', label: 'Off Peak', dot: 'bg-cmx-amber' },
+// Plan dot colours come from the shared getPlanColour so they match every other screen.
+const PLAN_META: { key: string; label: string }[] = [
+  { key: 'premium', label: 'Premium' },
+  { key: 'standard', label: 'Standard' },
+  { key: 'family', label: 'Family' },
+  { key: 'offpeak', label: 'Off Peak' },
 ];
 
 const getTzAbbr = (tz: string): string => {
@@ -224,7 +225,7 @@ const CentreCard: React.FC<Props> = ({ centre, onOpen, onEdit, onDelete, now }) 
                 key={p.key}
                 className="inline-flex items-center gap-1.5 rounded-full border border-cmx-border bg-white px-2 py-0.5 text-[11px] font-medium text-sub"
               >
-                <span className={`h-1.5 w-1.5 rounded-full ${p.dot}`} />
+                <span className="h-1.5 w-1.5 rounded-full" style={{ background: getPlanColour(p.key) }} />
                 {p.label}
                 <b className="font-bold text-navy">{(plans[p.key] ?? 0).toLocaleString()}</b>
               </span>

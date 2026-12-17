@@ -533,17 +533,6 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({
             />
             {!f.name.trim() && <span className={FIELD_ERROR}>Display name is required.</span>}
           </label>
-          <label className="flex flex-col gap-1" style={{ marginBottom: 12 }}>
-            <span className={FIELD_LABEL}>Rules and Guidelines</span>
-            <textarea
-              className={FF_INPUT}
-              placeholder="Cancellation policy, room rules, usage guidelines shown to members and guests…"
-              rows={3}
-              style={{ resize: 'vertical' }}
-              value={f.description ?? ''}
-              onChange={e => patch(f.id, { description: e.target.value })}
-            />
-          </label>
           <SectionLabel>{addonLabel} Pricing</SectionLabel>
           {showIndividual && (
             <>
@@ -994,17 +983,6 @@ const AdditionalFacilitiesStep: React.FC<Props> = ({
             />
           </label>
         )}
-        <label className="flex flex-col gap-1" style={{ marginBottom: 12 }}>
-          <span className={FIELD_LABEL}>Rules and Guidelines</span>
-          <textarea
-            className={FF_INPUT}
-            placeholder="Cancellation policy, room rules, usage guidelines shown to members and guests…"
-            rows={3}
-            style={{ resize: 'vertical' }}
-            value={f.description ?? ''}
-            onChange={e => patch(f.id, { description: e.target.value })}
-          />
-        </label>
         <SectionLabel>Pricing</SectionLabel>
         <div style={{ marginBottom: 12 }}>
           <label className="flex flex-col gap-1">

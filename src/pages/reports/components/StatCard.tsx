@@ -10,6 +10,10 @@ interface StatCardProps {
   trend?: { value: number | null; positive?: boolean };
   accent?: string; // tailwind gradient classes, e.g. "from-indigo-500 to-blue-500"
   icon?: React.ReactNode;
+  // When set, the card is a button (keyboard + click) that opens a drill-down.
+  onClick?: () => void;
+  active?: boolean; // drill-down currently open
+  actionLabel?: string; // hint shown on clickable cards, e.g. "View coach details"
 }
 
 const StatCard: React.FC<StatCardProps> = ({
@@ -19,10 +23,29 @@ const StatCard: React.FC<StatCardProps> = ({
   trend,
   accent = 'from-indigo-500 to-blue-500',
   icon,
+  onClick,
+  active = false,
+  actionLabel,
 }) => {
   const displayValue = typeof value === 'number' ? value.toLocaleString() : value;
   return (
-    <div className="group relative overflow-hidden rounded-xl border border-gray-200 bg-white px-5 py-[18px] shadow-sm transition-all duration-300 hover:shadow-lg">
+    <div
+      className={`group relative overflow-hidden rounded-xl border bg-white px-5 py-[18px] shadow-sm transition-all duration-300 hover:shadow-lg ${
+        active ? 'border-emerald-400 ring-2 ring-emerald-100' : 'border-gray-200'
+      } ${onClick ? 'cursor-pointer' : ''}`}
+      {...(onClick && {
+        role: 'button',
+        tabIndex: 0,
+        'aria-pressed': active,
+        onClick,
+        onKeyDown: (e: React.KeyboardEvent) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onClick();
+          }
+        },
+      })}
+    >
       <div
         className={`absolute right-0 top-0 h-20 w-20 rounded-full bg-gradient-to-br ${accent} opacity-10 blur-2xl transition-all duration-300 group-hover:scale-150`}
       />
@@ -55,6 +78,21 @@ const StatCard: React.FC<StatCardProps> = ({
             ))}
           {subtitle && <span className="text-xs font-medium text-gray-400">{subtitle}</span>}
         </div>
+        {onClick && actionLabel && (
+          <div className="mt-2.5 inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700 transition-colors group-hover:bg-emerald-100">
+            {actionLabel}
+            <svg
+              aria-hidden="true"
+              className={`h-3.5 w-3.5 transition-transform duration-200 ${active ? 'rotate-180' : ''}`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2.5}
+              viewBox="0 0 24 24"
+            >
+              <path d="M19 9l-7 7-7-7" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
+        )}
       </div>
     </div>
   );

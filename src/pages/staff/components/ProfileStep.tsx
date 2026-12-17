@@ -59,6 +59,8 @@ const ProfileStep: React.FC<ProfileStepProps> = ({
   const lastNameInvalid = !!showErrors && !profile.lastName.trim();
   const emailInvalid = !!showErrors && !profile.email.trim();
   const dobInvalid = !!showErrors && !profile.dob.trim();
+  const phoneInvalid = !!showErrors && !stripDialCode(profile.phone).trim();
+  const employmentInvalid = !!showErrors && !profile.employmentType.trim();
   const maxDob = maxDobForMinAge();
   const dobTooYoung = isBelowMinimumAge(profile.dob);
 
@@ -118,7 +120,7 @@ const ProfileStep: React.FC<ProfileStepProps> = ({
           </div>
           <div>
             <label className={LABEL_CLASS} htmlFor="phone">
-              Phone Number
+              Phone Number <span className="text-red-500">*</span>
             </label>
             <div className="flex gap-2">
               <PhoneCodeSearchSelect
@@ -128,7 +130,7 @@ const ProfileStep: React.FC<ProfileStepProps> = ({
                 onChange={code => onChange('phone', `${code} ${stripDialCode(profile.phone)}`.trim())}
               />
               <input
-                className={INPUT_CLASS}
+                className={phoneInvalid ? ERROR_INPUT_CLASS : INPUT_CLASS}
                 id="phone"
                 inputMode="tel"
                 placeholder="555 000 0000"
@@ -142,6 +144,7 @@ const ProfileStep: React.FC<ProfileStepProps> = ({
                 }}
               />
             </div>
+            {phoneInvalid && <p className={ERROR_TEXT_CLASS}>Phone number is required</p>}
           </div>
           <div>
             <label className={LABEL_CLASS} htmlFor="dob">
@@ -179,18 +182,20 @@ const ProfileStep: React.FC<ProfileStepProps> = ({
           </div>
           <div>
             <label className={LABEL_CLASS} htmlFor="employment-type">
-              Employment Type
+              Employment Type <span className="text-red-500">*</span>
             </label>
             <select
-              className={INPUT_CLASS}
+              className={employmentInvalid ? ERROR_INPUT_CLASS : INPUT_CLASS}
               id="employment-type"
               value={profile.employmentType}
               onChange={e => onChange('employmentType', e.target.value)}
             >
+              <option value="">Select</option>
               <option value="Full-time">Full-time</option>
               <option value="Part-time">Part-time</option>
               <option value="Contract">Contract</option>
             </select>
+            {employmentInvalid && <p className={ERROR_TEXT_CLASS}>Employment type is required</p>}
           </div>
           <div>
             <label className={LABEL_CLASS} htmlFor="start-date">

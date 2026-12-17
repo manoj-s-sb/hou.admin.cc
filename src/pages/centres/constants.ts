@@ -13,14 +13,6 @@ import type {
   PlanId,
 } from '../../store/centres/types';
 
-export const PLAN_COLORS: Record<PlanId, string> = {
-  premium: '#21295A',
-  standard: '#008482',
-  offpeak: '#d97706',
-  nightowl: '#0891b2',
-  family: '#7c3aed',
-};
-
 export interface PlanMeta {
   /** Plan code — one of the fixed catalogue ids, or any live global plan's code. */
   id: PlanId | string;

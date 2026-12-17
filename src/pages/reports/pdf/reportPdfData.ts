@@ -11,6 +11,8 @@
  * Expired member states aren't exposed, so they are deliberately NOT shown in the
  * PDF (Inactive is derived as Total − Active) rather than printed as a made-up 0.
  */
+import { getPlanColour } from '../../../utils/planColour';
+
 import { SECTION_LABEL, sectionsOf, type BlockId, type SectionKey } from './blocks';
 
 import type {
@@ -133,6 +135,7 @@ export interface PdfSessionsData {
   distributionTotal: number;
   hours: PdfChartData;
   centreRows: PdfRow[];
+  coachRows: PdfRow[];
 }
 export interface PdfCapacityData {
   kpis: PdfStat[];
@@ -163,7 +166,6 @@ export interface RawTabs {
 
 // ─── helpers ───────────────────────────────────────────────────────────
 // Same colours the on-screen tabs use, so a chart looks the same in the preview and the PDF.
-const PLAN_COLORS = ['#6366f1', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6'];
 const SESSION_COLORS: Record<string, string> = { batting: '#6366f1', bowling: '#3b82f6', coaching: '#10b981' };
 const BAR_PALETTE = ['#0C447C', '#1baf7a', '#eda100', '#6366f1', '#e34948', '#8b5cf6', '#06b6d4'];
 
@@ -196,6 +198,8 @@ const clampPct = (n: number | null | undefined) => Math.max(0, Math.min(100, n ?
 const utilColor = (n: number | null | undefined) =>
   n === null || n === undefined ? GRAY : n >= 75 ? GREEN : n >= 50 ? AMBER : RED;
 const noshowColor = (n: number) => (n <= 5 ? GREEN : n <= 12 ? AMBER : RED);
+// Same cut-offs as the on-screen Coach Utilisation pill.
+const coachUtilColor = (n: number) => (n >= 60 ? GREEN : n >= 30 ? AMBER : RED);
 
 /** "2026-11-30" → "30 Nov 2026" (parsed as a plain date so no timezone shift). */
 const fmtIsoDate = (iso: string): string => {
@@ -384,11 +388,11 @@ export function buildMembership(overview: OverviewData | undefined, membership: 
       delta: p.growthPct,
       sub: `${p.percentageOfTotal}% of total`,
     })),
-    plans: membership.donutData.plans.map((p, i) => ({
+    plans: membership.donutData.plans.map(p => ({
       name: p.planName,
       count: p.count,
       pct: p.pct,
-      color: PLAN_COLORS[i % PLAN_COLORS.length],
+      color: getPlanColour(p.planName),
     })),
     planTotal: membership.donutData.total,
     planBreakdown: {
@@ -480,6 +484,13 @@ export function buildSessions(d: SessionsData): PdfSessionsData {
       num(c.coaching),
       String(c.avgDuration),
       { text: pctText(c.noshowPct), color: noshowColor(c.noshowPct), bold: true },
+    ]),
+    coachRows: (d.coachBreakdown ?? []).map(c => [
+      { text: c.coachName, bold: true },
+      c.centreName,
+      num(c.totalSlots),
+      num(c.booked),
+      { text: pctText(c.utilisationPct), color: coachUtilColor(c.utilisationPct), bold: true },
     ]),
   };
 }
