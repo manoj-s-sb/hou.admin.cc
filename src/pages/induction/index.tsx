@@ -151,31 +151,50 @@ const Induction = () => {
 
   // Status chip counts — follow the applied Date + Search, independent of which
   // status is selected. Fetched locally (never dispatched to Redux).
-  const [statusCounts, setStatusCounts] = useState<Record<string, number | null>>({});
+  // undefined = still loading, null = failed, number = loaded.
+  const [statusCounts, setStatusCounts] = useState<Record<string, number | null | undefined>>({});
   const countsRequestRef = useRef(0);
 
   const loadStatusCounts = (date: string, search: string) => {
     const requestId = (countsRequestRef.current += 1);
     const query = { type: 'inductionbooking', ...dateParamsFor(date), search, facilityCode };
-    const settle = <T,>(key: string, p: Promise<T>) => p.then(v => [key, v] as const).catch(() => [key, null] as const);
+    // A newer request started meanwhile — its results win, so drop this one's.
+    const isCurrent = () => requestId === countsRequestRef.current;
+    // One retry: a request that fails on a cold page load (token refresh, cold
+    // backend) shouldn't leave a chip stuck on a dash.
+    const withRetry = <T,>(run: () => Promise<T>): Promise<T> => run().catch(() => run());
 
-    Promise.all([
-      settle('all', fetchBookingTotal(query, '')),
-      settle('pending', fetchBookingTotal(query, 'confirmed')),
-      settle('noshow', fetchBookingTotal(query, 'noshow')),
-      settle('cancelled', fetchBookingTotal(query, 'cancelled')),
-      settle('completedTotal', fetchBookingTotal(query, 'completed')),
-      // "Partial Completed" is a client-only split of the backend's 'completed'.
-      settle('partialcompleted', countCompletedWhere(query, isPartialCompleted)),
-    ]).then(entries => {
-      // A newer request started meanwhile — drop this stale result.
-      if (requestId !== countsRequestRef.current) return;
-      const next: Record<string, number | null> = Object.fromEntries(entries);
-      const { completedTotal } = next;
-      const partial = next.partialcompleted;
-      next.completed = completedTotal === null || partial === null ? null : Math.max(0, completedTotal - partial);
-      setStatusCounts(next);
-    });
+    const known: Record<string, number | null> = {};
+    const publish = (key: string, value: number | null) => {
+      if (!isCurrent()) return;
+      known[key] = value;
+      const next: Record<string, number | null | undefined> = { [key]: value };
+      if (key === 'completedTotal' || key === 'partialcompleted') {
+        // "Completed" = the backend's 'completed' minus the client-side Partial
+        // Completed split, so it can only be shown once both have arrived.
+        const { completedTotal, partialcompleted } = known;
+        if (completedTotal === undefined || partialcompleted === undefined) next.completed = undefined;
+        else if (completedTotal === null || partialcompleted === null) next.completed = null;
+        else next.completed = Math.max(0, completedTotal - partialcompleted);
+      }
+      setStatusCounts(prev => ({ ...prev, ...next }));
+    };
+    // Each chip fills in as soon as ITS OWN count arrives — the slow Partial
+    // Completed split (pages through every completed row) no longer holds the
+    // other five chips back on a dash.
+    const load = (key: string, run: () => Promise<number>) => {
+      withRetry(run)
+        .then(value => publish(key, value))
+        .catch(() => publish(key, null));
+    };
+
+    load('all', () => fetchBookingTotal(query, ''));
+    load('pending', () => fetchBookingTotal(query, 'confirmed'));
+    load('noshow', () => fetchBookingTotal(query, 'noshow'));
+    load('cancelled', () => fetchBookingTotal(query, 'cancelled'));
+    load('completedTotal', () => fetchBookingTotal(query, 'completed'));
+    // "Partial Completed" is a client-only split of the backend's 'completed'.
+    load('partialcompleted', () => countCompletedWhere(query, isPartialCompleted));
   };
 
   /** Re-runs the currently-applied list query — used after any status change
@@ -581,6 +600,9 @@ const Induction = () => {
         onReset={() => {
           setFilters(defaultFilters);
           setSearchParams({ status: WORKING_STATUS }, { replace: true });
+          // Date/Search already at their defaults means the counts effect won't
+          // re-run on its own — refresh so Reset also recovers a failed count.
+          if (!appliedDate && !appliedSearch) loadStatusCounts('', '');
         }}
       />
 

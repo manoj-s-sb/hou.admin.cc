@@ -31,7 +31,7 @@ export const ExportBlock: React.FC<{ id: BlockId; children: React.ReactNode }> =
 
   return (
     // The grid cell keeps its equal-height stretch: the wrapper fills it and so does the content.
-    <div className="relative h-full [&>:first-child]:h-full">
+    <div className="relative h-full min-w-0 [&>:first-child]:h-full">
       {children}
       <button
         aria-checked={selected}
