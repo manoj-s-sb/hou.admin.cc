@@ -129,11 +129,25 @@ const CategoryTick = ({ x, y, payload, index, rotate, monthMode, data, xKey }: a
 // Legend drawn in series order (New, then Cancelled) with colour swatches, placed
 // ABOVE the plot so it can never collide with the X-axis labels.
 const SeriesLegend: React.FC<{ bars: BarSeries[] }> = ({ bars }) => (
-  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 16, padding: '0 8px 4px', fontSize: 12 }}>
+  // flex-wrap: with many series (e.g. 9 membership plans) one row is wider than
+  // the card — right-aligned, it used to overflow to the LEFT, into the
+  // neighbouring card. Wrapping keeps every entry inside its own card.
+  <div
+    style={{
+      display: 'flex',
+      flexWrap: 'wrap',
+      justifyContent: 'flex-end',
+      gap: '4px 16px',
+      padding: '0 8px 4px',
+      fontSize: 12,
+      minWidth: 0,
+    }}
+  >
     {bars.map(b => (
       <span
         key={b.key}
         style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, color: '#374151' }}
+        title={b.name}
       >
         <span style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: b.color, display: 'inline-block' }} />
         {b.name}
@@ -173,7 +187,7 @@ const BarChart: React.FC<BarChartProps> = ({
   const grouped = bars.length > 1 && !bars.some(b => b.stackId);
 
   return (
-    <div ref={wrapRef} style={{ width: '100%' }}>
+    <div ref={wrapRef} style={{ width: '100%', minWidth: 0 }}>
       {showLegend && bars.length > 1 && <SeriesLegend bars={bars} />}
       <ResponsiveContainer height={height} width="100%">
         <ReBarChart
