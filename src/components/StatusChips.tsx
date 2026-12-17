@@ -6,7 +6,7 @@ export interface StatusChip {
   /** Filter value this chip applies — same value the Status dropdown uses. */
   value: string;
   label: string;
-  /** Omitted/null renders a dash (still loading or failed). */
+  /** undefined/omitted = still loading (placeholder), null = failed (dash). */
   count?: number | null;
   tone: StatusChipTone;
 }
@@ -91,7 +91,13 @@ const StatusChips: React.FC<StatusChipsProps> = ({ chips, active, onSelect, titl
           >
             <span className={`text-[10px] font-semibold uppercase tracking-widest ${tone.label}`}>{chip.label}</span>
             <span className={`text-[22px] font-bold ${tone.count}`}>
-              {typeof chip.count === 'number' ? chip.count.toLocaleString() : '—'}
+              {typeof chip.count === 'number' ? (
+                chip.count.toLocaleString()
+              ) : chip.count === undefined ? (
+                <span aria-label="Loading" className="mt-1 block h-6 w-10 animate-pulse rounded bg-black/10" />
+              ) : (
+                '—'
+              )}
             </span>
           </button>
         );
