@@ -5,6 +5,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useParams } from 'react-router-dom';
 
 import { getFacilityCode } from '../../constants/user';
+import { useCentreNav } from '../../contexts/CentreNavContext';
 import { isGlobalScope } from '../../rbac/permissions';
 import {
   archiveTemplate,
@@ -17,6 +18,7 @@ import {
 } from '../../store/maintenance/api';
 import { AppDispatch, RootState } from '../../store/store';
 
+import CategoryFilter, { type CategoryFilterValue } from './components/CategoryFilter';
 import FlagIssueModal from './components/FlagIssueModal';
 import LaneTaskCard from './components/LaneTaskCard';
 import LaneTaskCardAllLanes from './components/LaneTaskCardAllLanes';
@@ -25,20 +27,28 @@ import MaintenanceCalendarView from './components/MaintenanceCalendarView';
 import ScheduleCard from './components/ScheduleCard';
 import ScheduleModal from './components/ScheduleModal';
 import StepsModal from './components/StepsModal';
+import TaskBoard, { type BoardSection } from './components/TaskBoard';
 import TemplateCard from './components/TemplateCard';
 import TemplateModal from './components/TemplateModal';
 import {
   ALL_LANES,
+  CATEGORY_ORDER,
   CENTRE_BUCKETS,
   GLOBAL_BUCKETS,
+  addDaysISO,
+  canEditTemplate,
   canManageTasks,
+  categoryOf,
   centreBucket,
   globalBucket,
+  isLightCategory,
+  todayInTz,
+  toISODate,
   type CentreBucket,
   type GlobalBucket,
 } from './constants';
 
-import type { TaskSchedule, TaskTemplate, TemplateStep } from '../../store/maintenance/types';
+import type { TaskSchedule, TaskTemplate, TemplateStep, WorkCategory } from '../../store/maintenance/types';
 
 type CentreModule = 'library' | 'schedule';
 interface StepsView {
@@ -57,10 +67,16 @@ const lanePillCls = (active: boolean) =>
     active ? 'border-[#21295A] bg-[#21295A] text-white' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
   }`;
 
-const toISODate = (d: Date): string => {
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${m}-${day}`;
+/** Of one task's many occurrence rows, the one worth showing: the oldest overdue, else the next open one, else the latest done. */
+const pickRelevant = (rows: TaskSchedule[]): TaskSchedule | null => {
+  if (!rows.length) return null;
+  const byDate = [...rows].sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate));
+  return (
+    byDate.find(r => r.status === 'overdue') ??
+    byDate.find(r => r.status === 'pending') ??
+    byDate[byDate.length - 1] ??
+    null
+  );
 };
 
 const Maintenance: React.FC = () => {
@@ -82,6 +98,10 @@ const Maintenance: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
   const { templates, templatesLoading, schedules, schedulesLoading } = useSelector((s: RootState) => s.maintenance);
   const canManage = canManageTasks();
+  const { activeCentre } = useCentreNav();
+  const centreName = activeCentre && activeCentre.code === facilityCode ? activeCentre.name : '';
+  // "Today" follows the centre's own time zone when we know it.
+  const today = todayInTz(activeCentre && activeCentre.code === facilityCode ? activeCentre.timezone : '');
 
   // View state
   // Defaults to "My Schedule" inside a centre — that's the day-to-day working view;
@@ -93,6 +113,9 @@ const Maintenance: React.FC = () => {
   const [scheduleDay, setScheduleDay] = useState<string>('all'); // ISO date | 'overdue' | 'all'
   const scheduleDateInputRef = useRef<HTMLInputElement>(null);
   const [showArchived, setShowArchived] = useState(false);
+  // Board (three category columns) is the default; List is the flat alternative.
+  const [viewMode, setViewMode] = useState<'board' | 'list'>('board');
+  const [catFilter, setCatFilter] = useState<CategoryFilterValue>('all');
   // Task Library lane filter (centre) -- 'all' shows every task once with a
   // badge per lane it's scheduled on, instead of one lane's view at a time.
   const [libLane, setLibLane] = useState<number | 'all'>('all');
@@ -114,8 +137,14 @@ const Maintenance: React.FC = () => {
   const [showLogs, setShowLogs] = useState(false);
 
   const loadTemplates = useCallback(() => {
-    dispatch(listTemplates({ status: showArchived ? undefined : 'active' }));
-  }, [dispatch, showArchived]);
+    dispatch(
+      listTemplates({
+        status: showArchived ? undefined : 'active',
+        // Inside a centre the server only returns tasks sent to that centre.
+        ...(isCentre ? { facilityCode } : {}),
+      })
+    );
+  }, [dispatch, showArchived, isCentre, facilityCode]);
 
   // One fetch of ALL this centre's schedules powers both the day tabs and the
   // Task Library "scheduled" counts.
@@ -132,27 +161,31 @@ const Maintenance: React.FC = () => {
   }, [loadSchedules]);
 
   // Filter active-ish templates by the current frequency tab bucket.
+  const catTemplates = useMemo(
+    () => (catFilter === 'all' ? templates : templates.filter(t => categoryOf(t) === catFilter)),
+    [templates, catFilter]
+  );
   const visibleTemplates = useMemo(() => {
     const tab = isCentre ? centreTab : globalTab;
-    if (tab === 'all') return templates;
-    return templates.filter(t => (isCentre ? centreBucket(t) === centreTab : globalBucket(t) === globalTab));
-  }, [templates, isCentre, centreTab, globalTab]);
+    if (tab === 'all') return catTemplates;
+    return catTemplates.filter(t => (isCentre ? centreBucket(t) === centreTab : globalBucket(t) === globalTab));
+  }, [catTemplates, isCentre, centreTab, globalTab]);
 
   // Per-frequency counts for the library tab badges. "All" is every task,
   // regardless of bucket -- not a bucket any task is itself classified into.
   const bucketCounts = useMemo(() => {
-    const c: Record<string, number> = { all: templates.length };
-    templates.forEach(t => {
+    const c: Record<string, number> = { all: catTemplates.length };
+    catTemplates.forEach(t => {
       const key = isCentre ? centreBucket(t) : globalBucket(t);
       c[key] = (c[key] || 0) + 1;
     });
     return c;
-  }, [templates, isCentre]);
+  }, [catTemplates, isCentre]);
 
   // A template's schedule at a given lane (for the per-lane Task Library rows).
   const scheduleFor = useCallback(
     (templateId: string, lane: number): TaskSchedule | null =>
-      schedules.find(s => s.templateId === templateId && s.laneNo === lane) ?? null,
+      pickRelevant(schedules.filter(s => s.templateId === templateId && s.laneNo === lane && s.status !== 'cleared')),
     [schedules]
   );
 
@@ -160,7 +193,8 @@ const Maintenance: React.FC = () => {
   // what the "All Lanes" tab's one-row-per-task view needs instead of a
   // single per-lane lookup.
   const schedulesForTemplate = useCallback(
-    (templateId: string): TaskSchedule[] => schedules.filter(s => s.templateId === templateId),
+    (templateId: string): TaskSchedule[] =>
+      schedules.filter(s => s.templateId === templateId && s.status !== 'cleared'),
     [schedules]
   );
 
@@ -169,7 +203,8 @@ const Maintenance: React.FC = () => {
   // tasks done, null = nothing scheduled.
   const bucketDot = useCallback(
     (bucketKey: string): 'red' | 'green' | null => {
-      const bucketTemplates = bucketKey === 'all' ? templates : templates.filter(t => centreBucket(t) === bucketKey);
+      const bucketTemplates =
+        bucketKey === 'all' ? catTemplates : catTemplates.filter(t => centreBucket(t) === bucketKey);
       const scheds =
         libLane === 'all'
           ? bucketTemplates.flatMap(t => schedulesForTemplate(t.id))
@@ -178,13 +213,12 @@ const Maintenance: React.FC = () => {
       if (scheds.some(s => s.status !== 'done')) return 'red';
       return 'green';
     },
-    [templates, scheduleFor, schedulesForTemplate, libLane]
+    [catTemplates, scheduleFor, schedulesForTemplate, libLane]
   );
 
   // Day tabs — today + next 6 days, plus an Overdue tab. Tasks bucket by scheduledDate.
   const dayTabs = useMemo(() => {
-    const base = new Date();
-    base.setHours(0, 0, 0, 0);
+    const base = new Date(`${today}T00:00:00`);
     return Array.from({ length: 7 }, (_, i) => {
       const d = new Date(base);
       d.setDate(base.getDate() + i);
@@ -193,22 +227,39 @@ const Maintenance: React.FC = () => {
       const sub = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
       return { iso, label, sub };
     });
-  }, []);
+  }, [today]);
 
-  const overdueSchedules = useMemo(() => schedules.filter(s => s.status === 'overdue'), [schedules]);
-  const dayCount = useCallback(
-    (iso: string) => schedules.filter(s => s.status !== 'overdue' && s.scheduledDate === iso).length,
-    [schedules]
+  // "Missed, cleared by completion" rows live in Logs only. Everything else is filtered by category.
+  const liveSchedules = useMemo(
+    () =>
+      schedules.filter(s => s.status !== 'cleared' && (catFilter === 'all' || categoryOf(s.template) === catFilter)),
+    [schedules, catFilter]
   );
+  const overdueSchedules = useMemo(() => liveSchedules.filter(s => s.status === 'overdue'), [liveSchedules]);
+  // A row belongs to a day when that day is its date, or falls inside its "any day" window.
+  const rowOnDay = useCallback(
+    (s: TaskSchedule, iso: string) =>
+      s.scheduledDate === iso || (!!s.dueEnd && s.scheduledDate <= iso && iso <= s.dueEnd),
+    []
+  );
+  const dayCount = useCallback(
+    (iso: string) => liveSchedules.filter(s => s.status !== 'overdue' && rowOnDay(s, iso)).length,
+    [liveSchedules, rowOnDay]
+  );
+  const openCount = useMemo(() => liveSchedules.filter(s => s.status !== 'done').length, [liveSchedules]);
 
+  // The rows behind the current tab (before they are split into overdue / open / done).
   const visibleSchedules = useMemo(() => {
     if (scheduleDay === 'overdue') return overdueSchedules;
-    // "All" — every scheduled task, past and future, newest first.
     if (scheduleDay === 'all') {
-      return [...schedules].sort((a, b) => (a.scheduledDate < b.scheduledDate ? 1 : -1));
+      // Everything still to do (any date), plus what was finished in the last 7 days — older done rows live in Logs.
+      const cutoff = addDaysISO(today, -7);
+      return liveSchedules.filter(
+        s => s.status !== 'done' || (s.lastCompletedAt ? s.lastCompletedAt.slice(0, 10) : s.scheduledDate) >= cutoff
+      );
     }
-    return schedules.filter(s => s.status !== 'overdue' && s.scheduledDate === scheduleDay);
-  }, [schedules, overdueSchedules, scheduleDay]);
+    return liveSchedules.filter(s => s.status !== 'overdue' && rowOnDay(s, scheduleDay));
+  }, [liveSchedules, overdueSchedules, scheduleDay, rowOnDay, today]);
 
   // Whether the selected date falls outside the 7-day quick tabs (picked via the
   // calendar) — used to surface a labelled chip for that custom day.
@@ -268,133 +319,313 @@ const Maintenance: React.FC = () => {
   const activeBucket: string = isCentre ? centreTab : globalTab;
   const setBucket = (key: string) => (isCentre ? setCentreTab(key as CentreBucket) : setGlobalTab(key as GlobalBucket));
 
-  const renderLibrary = () => (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1 border-b border-gray-100">
-          {buckets.map(b => {
-            const dot = isCentre ? bucketDot(b.key) : null;
-            return (
-              <button
-                key={b.key}
-                className={tabBtn(activeBucket === b.key)}
-                type="button"
-                onClick={() => setBucket(b.key)}
-              >
-                {b.label}
-                {isCentre ? (
-                  dot && (
-                    <span
-                      className={`ml-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle ${dot === 'red' ? 'bg-red-500' : 'bg-emerald-500'}`}
-                    />
-                  )
-                ) : (
-                  <span className="ml-1.5 rounded-full bg-gray-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-gray-500">
-                    {bucketCounts[b.key] || 0}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-        <div className="flex items-center gap-3">
-          {!isCentre && (
-            <label className="flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-gray-500">
-              <input
-                checked={showArchived}
-                className="h-3.5 w-3.5 rounded border-gray-300"
-                type="checkbox"
-                onChange={e => setShowArchived(e.target.checked)}
-              />
-              Show archived
-            </label>
-          )}
-          {canManage && (
-            <button
-              className="rounded-lg bg-[#21295A] px-3.5 py-2 text-[12px] font-semibold text-white shadow-sm transition hover:bg-[#2d3570]"
-              type="button"
-              onClick={() => setTemplateModal({ open: true, template: null })}
-            >
-              Add Task
-            </button>
-          )}
-        </div>
-      </div>
+  // ── Library ──
 
-      {/* Lane tabs — centre Task Library is tracked per lane, or "All" for a
-          single cross-lane view (one row per task, badges per lane). */}
-      {isCentre && (
-        <div className="flex flex-wrap gap-1.5">
-          <button className={lanePillCls(libLane === 'all')} type="button" onClick={() => setLibLane('all')}>
-            All Lanes
-          </button>
-          {ALL_LANES.map(n => (
-            <button key={n} className={lanePillCls(libLane === n)} type="button" onClick={() => setLibLane(n)}>
-              Lane {n}
-            </button>
-          ))}
-        </div>
-      )}
+  const editRights = (t: TaskTemplate) => canManage && canEditTemplate(t, facilityCode);
+  const openEdit = (t: TaskTemplate) => setTemplateModal({ open: true, template: t });
 
-      {templatesLoading ? (
-        <p className="py-12 text-center text-[13px] text-gray-400">Loading tasks…</p>
-      ) : visibleTemplates.length === 0 ? (
-        <div className="py-12 text-center">
-          <p className="text-[13px] font-semibold text-gray-500">No tasks in this frequency.</p>
-          <p className="mt-1 text-[12px] text-gray-400">
-            {canManage ? 'Add a task to the library to get started.' : 'Nothing here yet.'}
-          </p>
-        </div>
-      ) : isCentre ? (
-        <div className="space-y-3">
-          {visibleTemplates.map(t =>
-            libLane === 'all' ? (
-              <LaneTaskCardAllLanes
-                key={t.id}
-                canManage={canManage}
-                schedules={schedulesForTemplate(t.id)}
-                template={t}
-                onSchedule={tmpl => setScheduleTemplate(tmpl)}
-                onViewSteps={openTemplateSteps}
-              />
-            ) : (
-              <LaneTaskCard
-                key={t.id}
-                canManage={canManage}
-                schedule={scheduleFor(t.id, libLane)}
-                template={t}
-                onSchedule={tmpl => setScheduleTemplate(tmpl)}
-                onViewSteps={openTemplateSteps}
-              />
-            )
-          )}
-        </div>
+  const renderTemplateItem = (t: TaskTemplate) => {
+    const cat = categoryOf(t);
+    const canEdit = editRights(t);
+    if (isCentre && !isLightCategory(cat)) {
+      return libLane === 'all' ? (
+        <LaneTaskCardAllLanes
+          key={t.id}
+          canManage={canManage}
+          schedules={schedulesForTemplate(t.id)}
+          template={t}
+          onArchiveToggle={canEdit && Array.isArray(t.centres) ? onArchiveToggle : undefined}
+          onEdit={canEdit && Array.isArray(t.centres) ? openEdit : undefined}
+          onSchedule={tmpl => setScheduleTemplate(tmpl)}
+          onViewSteps={openTemplateSteps}
+        />
       ) : (
-        <div className="grid grid-cols-1 gap-3.5">
-          {visibleTemplates.map(t => (
-            <TemplateCard
-              key={t.id}
-              canManage={canManage}
-              scheduledCount={0}
-              template={t}
-              onArchiveToggle={canManage ? onArchiveToggle : undefined}
-              onEdit={canManage ? tmpl => setTemplateModal({ open: true, template: tmpl }) : undefined}
-              onViewSteps={openTemplateSteps}
-            />
-          ))}
-        </div>
-      )}
-    </>
+        <LaneTaskCard
+          key={t.id}
+          canManage={canManage}
+          schedule={scheduleFor(t.id, libLane)}
+          template={t}
+          onArchiveToggle={canEdit && Array.isArray(t.centres) ? onArchiveToggle : undefined}
+          onEdit={canEdit && Array.isArray(t.centres) ? openEdit : undefined}
+          onSchedule={tmpl => setScheduleTemplate(tmpl)}
+          onViewSteps={openTemplateSteps}
+        />
+      );
+    }
+    return (
+      <TemplateCard
+        key={t.id}
+        canManage={canManage}
+        // Inside a centre: shows "✓ Scheduled" while the task has open occurrences here.
+        scheduledCount={isCentre ? schedulesForTemplate(t.id).filter(s => s.status !== 'done').length : 0}
+        template={t}
+        onArchiveToggle={canEdit ? onArchiveToggle : undefined}
+        onEdit={canEdit ? openEdit : undefined}
+        onSchedule={isCentre ? tmpl => setScheduleTemplate(tmpl) : undefined}
+        onViewSteps={openTemplateSteps}
+      />
+    );
+  };
+
+  // For the board's Overdue / Open / Done split of a centre's library.
+  const libraryState = (t: TaskTemplate): 'overdue' | 'open' | 'done' => {
+    const rows = isLightCategory(categoryOf(t))
+      ? schedulesForTemplate(t.id)
+      : libLane === 'all'
+        ? schedulesForTemplate(t.id)
+        : [scheduleFor(t.id, libLane)].filter((r): r is TaskSchedule => Boolean(r));
+    if (rows.some(r => r.status === 'overdue')) return 'overdue';
+    if (rows.length > 0 && rows.every(r => r.status === 'done')) return 'done';
+    return 'open';
+  };
+
+  const viewToggle = (
+    <div className="flex overflow-hidden rounded-lg border border-gray-200 text-[12px] font-semibold">
+      {(['board', 'list'] as const).map(m => (
+        <button
+          key={m}
+          className={`px-3 py-1.5 transition ${viewMode === m ? 'bg-[#21295A] text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+          type="button"
+          onClick={() => setViewMode(m)}
+        >
+          {m === 'board' ? 'Board' : 'List'}
+        </button>
+      ))}
+    </div>
   );
 
-  const renderSchedule = () =>
-    scheduleView === 'calendar' ? (
-      <MaintenanceCalendarView schedules={schedules} onSelectSchedule={setCalendarSchedule} />
-    ) : (
+  const renderLibrary = () => {
+    const boardColumns = {} as Record<WorkCategory, BoardSection[]>;
+    CATEGORY_ORDER.forEach(c => {
+      const mine = visibleTemplates.filter(t => categoryOf(t) === c);
+      if (isCentre) {
+        const by = { overdue: [] as TaskTemplate[], open: [] as TaskTemplate[], done: [] as TaskTemplate[] };
+        mine.forEach(t => by[libraryState(t)].push(t));
+        boardColumns[c] = [
+          {
+            key: 'overdue',
+            title: 'Overdue',
+            tone: 'red',
+            items: by.overdue.map(renderTemplateItem),
+            empty: 'No overdue tasks',
+          },
+          {
+            key: 'open',
+            title: 'Open',
+            tone: 'neutral',
+            items: by.open.map(renderTemplateItem),
+            empty: 'No open tasks',
+          },
+          { key: 'done', title: 'Done', tone: 'green', items: by.done.map(renderTemplateItem), empty: 'None done yet' },
+        ];
+      } else {
+        boardColumns[c] = [
+          { key: 'all', title: 'Tasks', tone: 'neutral', items: mine.map(renderTemplateItem), empty: 'No tasks yet' },
+        ];
+      }
+    });
+
+    return (
+      <>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1 border-b border-gray-100">
+            {buckets.map(b => {
+              const dot = isCentre ? bucketDot(b.key) : null;
+              return (
+                <button
+                  key={b.key}
+                  className={tabBtn(activeBucket === b.key)}
+                  type="button"
+                  onClick={() => setBucket(b.key)}
+                >
+                  {b.label}
+                  {isCentre ? (
+                    dot && (
+                      <span
+                        className={`ml-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle ${dot === 'red' ? 'bg-red-500' : 'bg-emerald-500'}`}
+                      />
+                    )
+                  ) : (
+                    <span className="ml-1.5 rounded-full bg-gray-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-gray-500">
+                      {bucketCounts[b.key] || 0}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-3">
+            {!isCentre && (
+              <label className="flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-gray-500">
+                <input
+                  checked={showArchived}
+                  className="h-3.5 w-3.5 rounded border-gray-300"
+                  type="checkbox"
+                  onChange={e => setShowArchived(e.target.checked)}
+                />
+                Show archived
+              </label>
+            )}
+            {canManage && (
+              <button
+                className="rounded-lg bg-[#21295A] px-3.5 py-2 text-[12px] font-semibold text-white shadow-sm transition hover:bg-[#2d3570]"
+                type="button"
+                onClick={() => setTemplateModal({ open: true, template: null })}
+              >
+                Add Task
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <CategoryFilter value={catFilter} onChange={setCatFilter} />
+          {viewToggle}
+        </div>
+
+        {/* Lane tabs — only for Machines & Lanes. The centre Task Library tracks those per lane,
+            or "All" for a single cross-lane view (one row per task, badges per lane). */}
+        {isCentre && (catFilter === 'all' || catFilter === 'machines_lanes') && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+              Machines &amp; Lanes
+            </span>
+            <button className={lanePillCls(libLane === 'all')} type="button" onClick={() => setLibLane('all')}>
+              All Lanes
+            </button>
+            {ALL_LANES.map(n => (
+              <button key={n} className={lanePillCls(libLane === n)} type="button" onClick={() => setLibLane(n)}>
+                Lane {n}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {templatesLoading ? (
+          <p className="py-12 text-center text-[13px] text-gray-400">Loading tasks…</p>
+        ) : visibleTemplates.length === 0 ? (
+          <div className="py-12 text-center">
+            <p className="text-[13px] font-semibold text-gray-500">No tasks here.</p>
+            <p className="mt-1 text-[12px] text-gray-400">
+              {canManage ? 'Add a task to the library to get started.' : 'Nothing here yet.'}
+            </p>
+          </div>
+        ) : viewMode === 'board' ? (
+          <TaskBoard columns={boardColumns} visible={catFilter === 'all' ? undefined : [catFilter]} />
+        ) : (
+          <div className="space-y-3">{visibleTemplates.map(renderTemplateItem)}</div>
+        )}
+      </>
+    );
+  };
+
+  // ── My Schedule ──
+
+  const renderScheduleCard = (s: TaskSchedule, missedDates?: string[]) => (
+    <ScheduleCard
+      key={s.id}
+      canManage={canManage}
+      facilityCode={facilityCode}
+      missedDates={missedDates}
+      schedule={s}
+      onChanged={loadSchedules}
+      onEndSeries={canManage ? onEndSeries : undefined}
+      onFlag={setFlag}
+      onReschedule={canManage ? setReschedule : undefined}
+      onUndo={onUndo}
+      onUnschedule={canManage ? onUnschedule : undefined}
+      onViewSteps={openScheduleSteps}
+    />
+  );
+
+  // Split the visible rows into per-category Overdue / Open / Done. For General and Memberships & Sales,
+  // missed occurrences of one task collapse into a single "Missed N times" card (last 30 days);
+  // Machines & Lanes shows each row on its own, as before.
+  const scheduleSections = (): Record<
+    WorkCategory,
+    { overdue: React.ReactNode[]; open: React.ReactNode[]; done: React.ReactNode[] }
+  > => {
+    const out = {} as Record<
+      WorkCategory,
+      { overdue: React.ReactNode[]; open: React.ReactNode[]; done: React.ReactNode[] }
+    >;
+    const missedCutoff = addDaysISO(today, -30);
+    CATEGORY_ORDER.forEach(c => {
+      const rows = visibleSchedules.filter(s => categoryOf(s.template) === c);
+      const over = rows
+        .filter(s => s.status === 'overdue')
+        .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate));
+      const overdue: React.ReactNode[] = [];
+      if (isLightCategory(c)) {
+        const groups = new Map<string, TaskSchedule[]>();
+        over
+          .filter(s => (s.dueEnd || s.scheduledDate) >= missedCutoff)
+          .forEach(s => groups.set(s.templateId, [...(groups.get(s.templateId) ?? []), s]));
+        groups.forEach(list => {
+          const latest = list[list.length - 1];
+          overdue.push(renderScheduleCard(latest, list.map(r => r.scheduledDate).reverse()));
+        });
+      } else {
+        over.forEach(s => overdue.push(renderScheduleCard(s)));
+      }
+      out[c] = {
+        overdue,
+        open: rows
+          .filter(s => s.status === 'pending')
+          .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate))
+          .map(s => renderScheduleCard(s)),
+        done: rows
+          .filter(s => s.status === 'done')
+          .sort((a, b) => (b.lastCompletedAt || '').localeCompare(a.lastCompletedAt || ''))
+          .map(s => renderScheduleCard(s)),
+      };
+    });
+    return out;
+  };
+
+  const renderSchedule = () => {
+    if (scheduleView === 'calendar') {
+      return (
+        <>
+          <CategoryFilter value={catFilter} onChange={setCatFilter} />
+          <div className="mt-3">
+            <MaintenanceCalendarView schedules={liveSchedules} onSelectSchedule={setCalendarSchedule} />
+          </div>
+        </>
+      );
+    }
+    const sections = scheduleSections();
+    const showOverdue = true;
+    const showOpen = scheduleDay !== 'overdue';
+    const showDone = scheduleDay !== 'overdue';
+    const columns = {} as Record<WorkCategory, BoardSection[]>;
+    CATEGORY_ORDER.forEach(c => {
+      const list: BoardSection[] = [];
+      if (showOverdue)
+        list.push({
+          key: 'overdue',
+          title: 'Overdue',
+          tone: 'red',
+          items: sections[c].overdue,
+          empty: 'Nothing overdue',
+        });
+      if (showOpen)
+        list.push({ key: 'open', title: 'Open', tone: 'neutral', items: sections[c].open, empty: 'Nothing open' });
+      if (showDone)
+        list.push({ key: 'done', title: 'Done', tone: 'green', items: sections[c].done, empty: 'Nothing done yet' });
+      columns[c] = list;
+    });
+    const flat = (key: 'overdue' | 'open' | 'done') =>
+      CATEGORY_ORDER.filter(c => catFilter === 'all' || catFilter === c).flatMap(c => sections[c][key]);
+    const total = CATEGORY_ORDER.reduce(
+      (n, c) => n + sections[c].overdue.length + sections[c].open.length + sections[c].done.length,
+      0
+    );
+
+    return (
       <>
         <div className="flex flex-wrap items-end gap-1 border-b border-gray-100 pb-px">
-          {/* All — every scheduled task, past and future. Leads the row so the
-              full list is always one click away before narrowing by day. */}
+          {/* All — everything still to do, plus the last 7 days of finished work. */}
           <button
             className={`flex flex-col items-center border-b-2 px-3 py-1.5 text-[12px] font-semibold transition ${
               scheduleDay === 'all'
@@ -408,15 +639,14 @@ const Maintenance: React.FC = () => {
               All
               <span
                 className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                  schedules.length > 0 ? 'bg-[#21295A] text-white' : 'bg-gray-100 text-gray-400'
+                  openCount > 0 ? 'bg-[#21295A] text-white' : 'bg-gray-100 text-gray-400'
                 }`}
               >
-                {schedules.length}
+                {openCount}
               </span>
             </span>
-            <span className="text-[10px] font-medium text-gray-400">Past &amp; future</span>
+            <span className="text-[10px] font-medium text-gray-400">To do &amp; recent</span>
           </button>
-
           {dayTabs.map(d => {
             const count = dayCount(d.iso);
             return (
@@ -502,38 +732,53 @@ const Maintenance: React.FC = () => {
 
         {schedulesLoading ? (
           <p className="py-12 text-center text-[13px] text-gray-400">Loading schedule…</p>
-        ) : visibleSchedules.length === 0 ? (
-          <div className="py-12 text-center">
-            <p className="text-[13px] font-semibold text-gray-500">
-              {scheduleDay === 'overdue'
-                ? '🎉 No overdue tasks — all up to date!'
-                : scheduleDay === 'all'
-                  ? 'No tasks scheduled yet.'
-                  : 'No tasks scheduled for this day.'}
-            </p>
-            {canManage && <p className="mt-1 text-[12px] text-gray-400">Schedule tasks from the Task Library.</p>}
-          </div>
         ) : (
-          <div className="space-y-3">
-            {visibleSchedules.map(s => (
-              <ScheduleCard
-                key={s.id}
-                canManage={canManage}
-                facilityCode={facilityCode}
-                schedule={s}
-                onChanged={loadSchedules}
-                onEndSeries={canManage ? onEndSeries : undefined}
-                onFlag={setFlag}
-                onReschedule={canManage ? setReschedule : undefined}
-                onUndo={onUndo}
-                onUnschedule={canManage ? onUnschedule : undefined}
-                onViewSteps={openScheduleSteps}
-              />
-            ))}
-          </div>
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <CategoryFilter value={catFilter} onChange={setCatFilter} />
+              {viewToggle}
+            </div>
+            {total === 0 ? (
+              <div className="py-12 text-center">
+                <p className="text-[13px] font-semibold text-gray-500">
+                  {scheduleDay === 'overdue'
+                    ? '🎉 No overdue tasks — all up to date!'
+                    : scheduleDay === 'all'
+                      ? 'No tasks scheduled yet.'
+                      : 'No tasks scheduled for this day.'}
+                </p>
+                {canManage && <p className="mt-1 text-[12px] text-gray-400">Schedule tasks from the Task Library.</p>}
+              </div>
+            ) : viewMode === 'board' ? (
+              <TaskBoard columns={columns} visible={catFilter === 'all' ? undefined : [catFilter]} />
+            ) : (
+              <div className="space-y-5">
+                {(
+                  [
+                    { key: 'overdue', title: 'Overdue', cls: 'text-red-600' },
+                    { key: 'open', title: 'Open', cls: 'text-gray-500' },
+                    { key: 'done', title: 'Done', cls: 'text-emerald-600' },
+                  ] as const
+                )
+                  .filter(sec => sec.key === 'overdue' || scheduleDay !== 'overdue')
+                  .map(sec => {
+                    const items = flat(sec.key);
+                    return items.length === 0 ? null : (
+                      <div key={sec.key}>
+                        <div className={`mb-1.5 text-[11px] font-bold uppercase tracking-wider ${sec.cls}`}>
+                          {sec.title} ({items.length})
+                        </div>
+                        <div className="space-y-3">{items}</div>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+          </>
         )}
       </>
     );
+  };
 
   return (
     <div className="space-y-5">
@@ -542,8 +787,8 @@ const Maintenance: React.FC = () => {
           <h1 className="text-[20px] font-bold text-[#21295A]">Maintenance / Tasks</h1>
           <p className="mt-0.5 text-[13px] text-gray-500">
             {isCentre
-              ? 'Browse the task library, schedule tasks for this centre, mark them done, and flag issues.'
-              : 'Global task library — define a task once and it becomes available at every centre for scheduling.'}
+              ? 'General, Memberships & Sales and Machines & Lanes tasks — schedule them for this centre, mark them done, and flag issues.'
+              : 'Task library — define a task once and send it to all centres or the ones you choose.'}
           </p>
         </div>
         {isCentre && (
@@ -584,7 +829,7 @@ const Maintenance: React.FC = () => {
           ).map(m => {
             const active = centreModule === m.key;
             // "My Schedule" shows a live count of everything currently scheduled at this centre.
-            const count = m.key === 'schedule' ? schedules.length : 0;
+            const count = m.key === 'schedule' ? schedules.filter(x => x.status === 'overdue').length : 0;
             return (
               <button
                 key={m.key}
@@ -606,7 +851,7 @@ const Maintenance: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <span className="text-[13px] font-bold text-[#21295A]">{m.label}</span>
                   {m.key === 'schedule' && count > 0 && (
-                    <span className="rounded-full bg-[#21295A] px-1.5 py-0.5 text-[10.5px] font-bold leading-none text-white">
+                    <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[10.5px] font-bold leading-none text-white">
                       {count}
                     </span>
                   )}
@@ -628,6 +873,8 @@ const Maintenance: React.FC = () => {
 
       {templateModal.open && (
         <TemplateModal
+          centreName={centreName}
+          facilityCode={isCentre ? facilityCode : undefined}
           template={templateModal.template}
           onClose={() => setTemplateModal({ open: false, template: null })}
           onSaved={() => {
@@ -644,7 +891,11 @@ const Maintenance: React.FC = () => {
           // when the task has no default of its own -- the "All Lanes" tab
           // isn't a real lane, so it contributes no fallback (the admin picks
           // one fresh in the dialog).
-          defaultLane={scheduleTemplate.defaultLane ?? (typeof libLane === 'number' ? libLane : null)}
+          defaultLane={
+            isLightCategory(categoryOf(scheduleTemplate))
+              ? null
+              : (scheduleTemplate.defaultLane ?? (typeof libLane === 'number' ? libLane : null))
+          }
           facilityCode={facilityCode}
           template={scheduleTemplate}
           onClose={() => setScheduleTemplate(null)}

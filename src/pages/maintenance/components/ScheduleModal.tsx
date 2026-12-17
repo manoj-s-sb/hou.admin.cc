@@ -8,9 +8,14 @@ import { rescheduleNextTask, scheduleTask, unscheduleTask } from '../../../store
 import { AppDispatch } from '../../../store/store';
 import {
   ALL_LANES,
+  WORK_CATEGORIES,
+  addDaysISO,
+  categoryOf,
+  fmtDayDate,
   freqBadgeCls,
   freqLabel,
   inputCls,
+  isLightCategory,
   labelCls,
   nextOccurrence,
   priorityMeta,
@@ -36,6 +41,11 @@ const todayStr = () => new Date().toISOString().split('T')[0];
 const ScheduleModal: React.FC<Props> = ({ template, facilityCode, defaultLane, existing, onClose, onScheduled }) => {
   const dispatch = useDispatch<AppDispatch>();
   const isReschedule = Boolean(existing);
+  const category = categoryOf(template);
+  // General / Memberships & Sales are always facility-wide: no lane, no type badge.
+  const light = isLightCategory(category);
+  const anyDay = template.dueStyle === 'anyday' && template.freqUnit === 'week';
+  const windowDays = template.freqN === 2 ? 14 : 7;
   const [lane, setLane] = useState<string>(
     existing ? (existing.laneNo ? String(existing.laneNo) : '') : defaultLane ? String(defaultLane) : ''
   ); // '' = facility-wide
@@ -58,6 +68,7 @@ const ScheduleModal: React.FC<Props> = ({ template, facilityCode, defaultLane, e
   // philosophy as the backend's own validation.
   const [realLanes, setRealLanes] = useState<number[] | null>(null);
   useEffect(() => {
+    if (light) return undefined;
     let cancelled = false;
     dispatch(getCentreDetails(facilityCode))
       .unwrap()
@@ -75,7 +86,7 @@ const ScheduleModal: React.FC<Props> = ({ template, facilityCode, defaultLane, e
     return () => {
       cancelled = true;
     };
-  }, [dispatch, facilityCode]);
+  }, [dispatch, facilityCode, light]);
   const laneOptions = realLanes ?? ALL_LANES;
 
   const handleSave = async () => {
@@ -87,7 +98,11 @@ const ScheduleModal: React.FC<Props> = ({ template, facilityCode, defaultLane, e
       toast.error("Scheduled date can't be in the past", { id: 'schedule-modal-validation' });
       return;
     }
-    const laneChanged = existing ? (existing.laneNo ?? null) !== (lane ? parseInt(lane, 10) : null) : false;
+    const laneChanged = light
+      ? false
+      : existing
+        ? (existing.laneNo ?? null) !== (lane ? parseInt(lane, 10) : null)
+        : false;
     setSaving(true);
     try {
       if (existing && !laneChanged) {
@@ -104,7 +119,7 @@ const ScheduleModal: React.FC<Props> = ({ template, facilityCode, defaultLane, e
           scheduleTask({
             templateId: template.id,
             facilityCode,
-            laneNo: lane ? parseInt(lane, 10) : null,
+            laneNo: !light && lane ? parseInt(lane, 10) : null,
             scheduledDate,
           })
         ).unwrap();
@@ -150,9 +165,15 @@ const ScheduleModal: React.FC<Props> = ({ template, facilityCode, defaultLane, e
           <div className="rounded-xl border border-gray-100 bg-gray-50 p-3.5">
             <div className="text-[14px] font-bold text-[#21295A]">{template.title}</div>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className={`rounded px-1.5 py-0.5 font-semibold ${type.badge}`}>
-                {type.icon} {type.label}
-              </span>
+              {light ? (
+                <span className={`rounded px-1.5 py-0.5 font-semibold ${WORK_CATEGORIES[category].chip}`}>
+                  {WORK_CATEGORIES[category].label}
+                </span>
+              ) : (
+                <span className={`rounded px-1.5 py-0.5 font-semibold ${type.badge}`}>
+                  {type.icon} {type.label}
+                </span>
+              )}
               <span
                 className={`rounded px-1.5 py-0.5 font-semibold ${freqBadgeCls(template.freqN, template.freqUnit)}`}
               >
@@ -163,20 +184,22 @@ const ScheduleModal: React.FC<Props> = ({ template, facilityCode, defaultLane, e
             {template.description && <p className="mt-1.5 text-[12px] text-gray-600">{template.description}</p>}
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className={light ? '' : 'grid grid-cols-2 gap-4'}>
+            {!light && (
+              <div>
+                <span className={labelCls}>Lane</span>
+                <select className={inputCls} value={lane} onChange={e => setLane(e.target.value)}>
+                  <option value="">Facility-wide</option>
+                  {laneOptions.map(n => (
+                    <option key={n} value={n}>
+                      Lane {n}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
-              <span className={labelCls}>Lane</span>
-              <select className={inputCls} value={lane} onChange={e => setLane(e.target.value)}>
-                <option value="">Facility-wide</option>
-                {laneOptions.map(n => (
-                  <option key={n} value={n}>
-                    Lane {n}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <span className={labelCls}>Scheduled date</span>
+              <span className={labelCls}>{anyDay ? 'Start date' : 'Scheduled date'}</span>
               <input
                 className={inputCls}
                 min={todayStr()}
@@ -189,7 +212,19 @@ const ScheduleModal: React.FC<Props> = ({ template, facilityCode, defaultLane, e
 
           {/* Next occurrence preview — recurs by the task frequency. The backend
               rolls the schedule forward to this date once it is marked done. */}
-          {scheduledDate && (
+          {scheduledDate && anyDay && (
+            <div className="rounded-lg border border-violet-100 bg-violet-50/60 px-3 py-2 text-[12px] text-violet-700">
+              Can be done any day from <span className="font-semibold">{fmtDayDate(scheduledDate)}</span> to{' '}
+              <span className="font-semibold">{fmtDayDate(addDaysISO(scheduledDate, windowDays - 1))}</span>. It is
+              overdue from {fmtDayDate(addDaysISO(scheduledDate, windowDays))}, which is also when the next one starts.
+            </div>
+          )}
+          {scheduledDate && template.freqUnit === 'once' && (
+            <div className="rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-[12px] text-gray-600">
+              One-time task — it stays open until someone completes it.
+            </div>
+          )}
+          {scheduledDate && !anyDay && template.freqUnit !== 'once' && (
             <div className="flex items-center gap-2 rounded-lg border border-emerald-100 bg-emerald-50/60 px-3 py-2 text-[12px] text-emerald-700">
               <span>🔁</span>
               <span>

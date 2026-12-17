@@ -10,6 +10,7 @@ import { Calendar, dateFnsLocalizer, View, Views } from 'react-big-calendar';
 import 'react-big-calendar/lib/css/react-big-calendar.css';
 
 import CalendarToolbar from '../../calendar/components/CalendarToolbar';
+import { CATEGORY_ORDER, WORK_CATEGORIES, categoryOf } from '../constants';
 
 import type { ScheduleStatus, TaskSchedule } from '../../../store/maintenance/types';
 
@@ -35,6 +36,7 @@ interface RBCEvent {
   title: string;
   start: Date;
   end: Date;
+  allDay: boolean;
   resource: TaskSchedule;
 }
 
@@ -42,6 +44,7 @@ const STATUS_META: Record<ScheduleStatus, { label: string; color: string }> = {
   pending: { label: 'Pending', color: '#d97706' },
   done: { label: 'Done', color: '#16a34a' },
   overdue: { label: 'Overdue', color: '#dc2626' },
+  cleared: { label: 'Missed · cleared', color: '#9ca3af' },
 };
 
 interface Props {
@@ -58,29 +61,42 @@ const MaintenanceCalendarView: React.FC<Props> = ({ schedules, onSelectSchedule 
         .filter(s => Boolean(s.scheduledDate))
         .map(s => {
           const start = new Date(`${s.scheduledDate}T00:00:00`);
-          return { id: s.id, title: s.template.title, start, end: start, resource: s };
+          // "Any day" tasks span their whole window as a strip.
+          const end = s.dueEnd && s.dueEnd > s.scheduledDate ? new Date(`${s.dueEnd}T00:00:00`) : start;
+          const mark = s.status === 'done' ? '✓ ' : '';
+          return { id: s.id, title: `${mark}${s.template.title}`, start, end, allDay: end > start, resource: s };
         }),
     [schedules]
   );
 
   const eventPropGetter = (event: RBCEvent) => {
-    const { color } = STATUS_META[event.resource.status];
-    return { style: { backgroundColor: color, borderColor: color } };
+    const r = event.resource;
+    // Colour = category. Status: done = tick + faded, overdue = red outline.
+    const { color } = WORK_CATEGORIES[categoryOf(r.template)];
+    return {
+      style: {
+        backgroundColor: color,
+        borderColor: r.status === 'overdue' ? STATUS_META.overdue.color : color,
+        borderWidth: r.status === 'overdue' ? 2 : 1,
+        opacity: r.status === 'done' || r.status === 'cleared' ? 0.55 : 1,
+      },
+    };
   };
 
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-4 text-[12px] font-medium text-gray-600">
-        {(Object.keys(STATUS_META) as ScheduleStatus[]).map(status => (
-          <span key={status} className="flex items-center gap-1.5">
+        {CATEGORY_ORDER.map(c => (
+          <span key={c} className="flex items-center gap-1.5">
             <span
               aria-hidden
               className="inline-block h-2.5 w-2.5 rounded-full"
-              style={{ backgroundColor: STATUS_META[status].color }}
+              style={{ backgroundColor: WORK_CATEGORIES[c].color }}
             />
-            {STATUS_META[status].label}
+            {WORK_CATEGORIES[c].label}
           </span>
         ))}
+        <span className="text-gray-400">· ✓ done · red outline = overdue</span>
       </div>
       <div className="relative overflow-hidden rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
         <Calendar<RBCEvent>

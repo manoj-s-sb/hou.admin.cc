@@ -10,6 +10,9 @@ interface Props {
   canManage: boolean;
   onSchedule: (t: TaskTemplate) => void;
   onViewSteps: (t: TaskTemplate) => void;
+  /** Only for tasks this centre created itself (centre-only tasks). */
+  onEdit?: (t: TaskTemplate) => void;
+  onArchiveToggle?: (t: TaskTemplate) => void;
 }
 
 const fmtShort = (d: string | null): string =>
@@ -21,7 +24,15 @@ const fmtShort = (d: string | null): string =>
  * scheduled, marking it done, flagging, attachments and rescheduling all happen
  * in "My Schedule".
  */
-const LaneTaskCard: React.FC<Props> = ({ template, schedule, canManage, onSchedule, onViewSteps }) => {
+const LaneTaskCard: React.FC<Props> = ({
+  template,
+  schedule,
+  canManage,
+  onSchedule,
+  onViewSteps,
+  onEdit,
+  onArchiveToggle,
+}) => {
   const type = taskTypeMeta(template.taskType, template.taskTypeCustom);
   const equipmentText = template.equipmentCustom || template.equipment || 'General';
   const scheduled = Boolean(schedule);
@@ -40,7 +51,27 @@ const LaneTaskCard: React.FC<Props> = ({ template, schedule, canManage, onSchedu
     <div className={`flex gap-4 rounded-xl border p-4 ${rowTint}`}>
       {/* Left — details */}
       <div className="min-w-0 flex-1">
-        <div className="text-[14px] font-bold text-[#21295A]">{template.title}</div>
+        <div className="flex items-start justify-between gap-2">
+          <div className="text-[14px] font-bold text-[#21295A]">{template.title}</div>
+          {canManage && (onEdit || onArchiveToggle) && (
+            <div className="flex flex-shrink-0 items-center gap-1.5 text-[11px] font-semibold">
+              {onEdit && (
+                <button className="text-gray-500 hover:text-[#21295A]" type="button" onClick={() => onEdit(template)}>
+                  Edit
+                </button>
+              )}
+              {onArchiveToggle && (
+                <button
+                  className="text-red-400 hover:text-red-600"
+                  type="button"
+                  onClick={() => onArchiveToggle(template)}
+                >
+                  Archive
+                </button>
+              )}
+            </div>
+          )}
+        </div>
         {template.description && <p className="mt-0.5 text-[12px] text-gray-500">{template.description}</p>}
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
