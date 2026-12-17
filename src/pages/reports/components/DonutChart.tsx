@@ -22,8 +22,8 @@ const DonutChart: React.FC<DonutChartProps> = ({ data, centerLabel, centerValue,
   const hasData = total > 0;
 
   return (
-    <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center">
-      <div className="relative" style={{ width: height, height }}>
+    <div className="flex flex-wrap items-center justify-center gap-6">
+      <div className="relative shrink-0" style={{ width: height, height }}>
         <ResponsiveContainer height={height} width={height}>
           <PieChart>
             <Pie
@@ -60,11 +60,13 @@ const DonutChart: React.FC<DonutChartProps> = ({ data, centerLabel, centerValue,
         </div>
       </div>
 
-      <div className="flex-1 space-y-2 self-stretch">
+      <div className="min-w-[240px] flex-1 space-y-2">
         {data.map(d => (
           <div key={d.name} className="flex items-center gap-3">
             <span className="h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: d.color }} />
-            <span className="w-28 truncate text-sm font-medium text-gray-600">{d.name}</span>
+            <span className="w-28 shrink-0 truncate text-sm font-medium text-gray-600" title={d.name}>
+              {d.name}
+            </span>
             <div className="h-2 flex-1 overflow-hidden rounded-full bg-gray-100">
               <div
                 className="h-full rounded-full"

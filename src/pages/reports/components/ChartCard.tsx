@@ -11,7 +11,7 @@ interface ChartCardProps {
 // White rounded card wrapper for a chart/table section (mirrors the Dashboard's ChartCard).
 const ChartCard: React.FC<ChartCardProps> = ({ title, subtitle, action, className = '', children }) => {
   return (
-    <div className={`rounded-2xl border border-gray-200 bg-white p-6 shadow-sm ${className}`}>
+    <div className={`min-w-0 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm ${className}`}>
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
           <h3 className="text-lg font-bold text-gray-900">{title}</h3>
