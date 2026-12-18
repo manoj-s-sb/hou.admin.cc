@@ -30,6 +30,7 @@ import StepsModal from './components/StepsModal';
 import TaskBoard, { type BoardSection } from './components/TaskBoard';
 import TemplateCard from './components/TemplateCard';
 import TemplateModal from './components/TemplateModal';
+import UpcomingRow from './components/UpcomingRow';
 import {
   ALL_LANES,
   CATEGORY_ORDER,
@@ -568,12 +569,27 @@ const Maintenance: React.FC = () => {
       } else {
         over.forEach(s => overdue.push(renderScheduleCard(s)));
       }
+      const pending = rows
+        .filter(s => s.status === 'pending')
+        .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate));
+      let open: React.ReactNode[];
+      if (isLightCategory(c) && scheduleDay === 'all') {
+        // Long lists of future occurrences collapse: full cards only for what is due today / tomorrow
+        // (or an "any day" window that is open now); the rest become one slim "Coming up" line per task.
+        const tomorrow = addDaysISO(today, 1);
+        const isNear = (s: TaskSchedule) => s.scheduledDate <= tomorrow;
+        open = pending.filter(isNear).map(s => renderScheduleCard(s));
+        const later = new Map<string, TaskSchedule[]>();
+        pending.filter(s => !isNear(s)).forEach(s => later.set(s.templateId, [...(later.get(s.templateId) ?? []), s]));
+        later.forEach((list, templateId) =>
+          open.push(<UpcomingRow key={`up-${templateId}`} renderCard={renderScheduleCard} rows={list} />)
+        );
+      } else {
+        open = pending.map(s => renderScheduleCard(s));
+      }
       out[c] = {
         overdue,
-        open: rows
-          .filter(s => s.status === 'pending')
-          .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate))
-          .map(s => renderScheduleCard(s)),
+        open,
         done: rows
           .filter(s => s.status === 'done')
           .sort((a, b) => (b.lastCompletedAt || '').localeCompare(a.lastCompletedAt || ''))
@@ -823,8 +839,8 @@ const Maintenance: React.FC = () => {
         <div className="flex gap-2">
           {(
             [
-              { key: 'library', label: 'Task Library', sub: 'Schedule tasks' },
               { key: 'schedule', label: 'My Schedule', sub: 'Today · this week · overdue' },
+              { key: 'library', label: 'Task Library', sub: 'Schedule tasks' },
             ] as { key: CentreModule; label: string; sub: string }[]
           ).map(m => {
             const active = centreModule === m.key;

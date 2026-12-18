@@ -53,6 +53,12 @@ export interface TaskTemplate {
   centres?: 'all' | string[];
   createdFacility?: string | null;
   dueStyle?: DueStyle;
+  /** General / Sales only: 0 = Monday … 6 = Sunday (weekly / every 2 weeks). */
+  weekday?: number | null;
+  /** General / Sales only: default day of the month (monthly and longer). */
+  dayOfMonth?: number | null;
+  /** General / Sales only: the date of a one-time task. */
+  onceDate?: string | null;
   createdAt: string;
   createdBy: string;
   createdByName: string;
@@ -82,6 +88,9 @@ export interface TemplateEnrich {
   centres?: 'all' | string[];
   createdFacility?: string | null;
   dueStyle?: DueStyle;
+  weekday?: number | null;
+  dayOfMonth?: number | null;
+  onceDate?: string | null;
 }
 
 export interface ScheduleAttachment {
@@ -167,6 +176,9 @@ export interface CreateTemplatePayload {
   workCategory?: WorkCategory;
   centres?: 'all' | string[];
   dueStyle?: DueStyle;
+  weekday?: number | null;
+  dayOfMonth?: number | null;
+  onceDate?: string | null;
   /** Centre context — makes the task centre-only (the server forces centres=[code]). */
   facilityCode?: string;
 }
@@ -188,7 +200,8 @@ export interface ScheduleTaskPayload {
   templateId: string;
   facilityCode: string;
   laneNo?: number | null;
-  scheduledDate: string; // YYYY-MM-DD
+  /** Omitted for General / Sales tasks that start on their own (daily, weekly with a weekday, one-time with a date). */
+  scheduledDate?: string; // YYYY-MM-DD
 }
 
 export interface ListSchedulesPayload {

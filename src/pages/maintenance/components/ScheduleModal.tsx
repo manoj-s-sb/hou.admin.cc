@@ -38,6 +38,22 @@ interface Props {
 
 const todayStr = () => new Date().toISOString().split('T')[0];
 
+const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/** Suggested start for a monthly+ task: its day of the month this month, else next month (month-end clamped). */
+const defaultMonthlyStart = (day: number): string => {
+  const now = new Date();
+  const pick = (offset: number) => {
+    const y = now.getFullYear();
+    const m = now.getMonth() + offset;
+    const last = new Date(y, m + 1, 0).getDate();
+    const d = new Date(y, m, Math.min(day, last));
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const thisMonth = pick(0);
+  return thisMonth >= todayStr() ? thisMonth : pick(1);
+};
+
 const ScheduleModal: React.FC<Props> = ({ template, facilityCode, defaultLane, existing, onClose, onScheduled }) => {
   const dispatch = useDispatch<AppDispatch>();
   const isReschedule = Boolean(existing);
@@ -53,12 +69,25 @@ const ScheduleModal: React.FC<Props> = ({ template, facilityCode, defaultLane, e
   const prio = priorityMeta(template.priority);
   // For a done/recurred task, default to its next occurrence date (not the past
   // completed date); otherwise use the current scheduled date.
+  // General / Sales tasks that start by themselves need no date from the centre:
+  // daily (today), weekly / every 2 weeks with a weekday (the next such day), one-time with a date.
+  const autoStart =
+    !existing &&
+    light &&
+    (template.freqUnit === 'day' ||
+      (template.freqUnit === 'week' &&
+        template.weekday !== null &&
+        template.weekday !== undefined &&
+        (template.freqN === 1 || template.freqN === 2)) ||
+      (template.freqUnit === 'once' && Boolean(template.onceDate)));
   const [scheduledDate, setScheduledDate] = useState<string>(
     existing
       ? existing.status === 'done'
         ? existing.nextDueDate || existing.scheduledDate
         : existing.scheduledDate
-      : todayStr()
+      : light && template.dayOfMonth
+        ? defaultMonthlyStart(template.dayOfMonth)
+        : todayStr()
   );
   const [saving, setSaving] = useState(false);
 
@@ -90,11 +119,11 @@ const ScheduleModal: React.FC<Props> = ({ template, facilityCode, defaultLane, e
   const laneOptions = realLanes ?? ALL_LANES;
 
   const handleSave = async () => {
-    if (!scheduledDate) {
+    if (!autoStart && !scheduledDate) {
       toast.error('Pick a date', { id: 'schedule-modal-validation' });
       return;
     }
-    if (scheduledDate < todayStr()) {
+    if (!autoStart && scheduledDate < todayStr()) {
       toast.error("Scheduled date can't be in the past", { id: 'schedule-modal-validation' });
       return;
     }
@@ -120,7 +149,7 @@ const ScheduleModal: React.FC<Props> = ({ template, facilityCode, defaultLane, e
             templateId: template.id,
             facilityCode,
             laneNo: !light && lane ? parseInt(lane, 10) : null,
-            scheduledDate,
+            ...(autoStart ? {} : { scheduledDate }),
           })
         ).unwrap();
       }
@@ -198,33 +227,47 @@ const ScheduleModal: React.FC<Props> = ({ template, facilityCode, defaultLane, e
                 </select>
               </div>
             )}
-            <div>
-              <span className={labelCls}>{anyDay ? 'Start date' : 'Scheduled date'}</span>
-              <input
-                className={inputCls}
-                min={todayStr()}
-                type="date"
-                value={scheduledDate}
-                onChange={e => setScheduledDate(e.target.value)}
-              />
-            </div>
+            {!autoStart && (
+              <div>
+                <span className={labelCls}>{anyDay ? 'Start date' : 'Scheduled date'}</span>
+                <input
+                  className={inputCls}
+                  min={todayStr()}
+                  type="date"
+                  value={scheduledDate}
+                  onChange={e => setScheduledDate(e.target.value)}
+                />
+              </div>
+            )}
           </div>
+
+          {autoStart && (
+            <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 px-3 py-2 text-[12px] text-emerald-700">
+              {template.freqUnit === 'day' && 'Starts today and repeats every day.'}
+              {template.freqUnit === 'week' &&
+                `Starts on the next ${WEEKDAY_NAMES[template.weekday ?? 0]} (today, if it is ${WEEKDAY_NAMES[template.weekday ?? 0]}) and repeats ${
+                  template.freqN === 2 ? 'every 2 weeks from then' : 'every week'
+                }.`}
+              {template.freqUnit === 'once' &&
+                `One-time task on ${fmtDayDate(template.onceDate ?? '')}. It stays open until someone completes it.`}
+            </div>
+          )}
 
           {/* Next occurrence preview — recurs by the task frequency. The backend
               rolls the schedule forward to this date once it is marked done. */}
-          {scheduledDate && anyDay && (
+          {!autoStart && scheduledDate && anyDay && (
             <div className="rounded-lg border border-violet-100 bg-violet-50/60 px-3 py-2 text-[12px] text-violet-700">
               Can be done any day from <span className="font-semibold">{fmtDayDate(scheduledDate)}</span> to{' '}
               <span className="font-semibold">{fmtDayDate(addDaysISO(scheduledDate, windowDays - 1))}</span>. It is
               overdue from {fmtDayDate(addDaysISO(scheduledDate, windowDays))}, which is also when the next one starts.
             </div>
           )}
-          {scheduledDate && template.freqUnit === 'once' && (
+          {!autoStart && scheduledDate && template.freqUnit === 'once' && (
             <div className="rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-[12px] text-gray-600">
               One-time task — it stays open until someone completes it.
             </div>
           )}
-          {scheduledDate && !anyDay && template.freqUnit !== 'once' && (
+          {!autoStart && scheduledDate && !anyDay && template.freqUnit !== 'once' && (
             <div className="flex items-center gap-2 rounded-lg border border-emerald-100 bg-emerald-50/60 px-3 py-2 text-[12px] text-emerald-700">
               <span>🔁</span>
               <span>

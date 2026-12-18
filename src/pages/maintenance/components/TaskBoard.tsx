@@ -38,8 +38,8 @@ const TaskBoard: React.FC<Props> = ({ columns, visible }) => {
         return (
           <div key={c} className="w-[340px] min-w-[300px] flex-1 flex-shrink-0">
             <div
-              className="mb-3 flex items-center gap-2 rounded-lg border-l-4 bg-gray-50 px-3 py-2"
-              style={{ borderLeftColor: meta.color }}
+              className="mb-3 flex items-center gap-2 rounded-lg border-l-4 px-3 py-2"
+              style={{ borderLeftColor: meta.color, backgroundColor: `${meta.color}1F` }}
             >
               <span className="text-[13px] font-bold text-[#21295A]">{meta.label}</span>
             </div>
