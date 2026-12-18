@@ -3,7 +3,19 @@
 
 export type ReportTab = 'overview' | 'membership' | 'utilisation' | 'sessions' | 'capacity';
 export type ReportView = 'network' | 'centre';
-export type ReportPeriod = 'all' | '30d' | '90d' | '6m' | '1y' | 'custom';
+export type ReportPeriod =
+  | 'all'
+  | 'today'
+  | 'yesterday'
+  | '7d'
+  | '30d'
+  | '90d'
+  | '6m'
+  | '1y'
+  | 'this_month'
+  | 'last_month'
+  | 'ytd'
+  | 'custom';
 
 export interface ReportsRequest {
   tab: ReportTab;
@@ -195,11 +207,21 @@ export interface SessionCentreRow {
   avgDuration: number;
   noshowPct: number;
 }
+export interface CoachUtilisationRow {
+  coachCode: string;
+  coachName: string;
+  centreId: string;
+  centreName: string;
+  totalSlots: number;
+  booked: number;
+  utilisationPct: number;
+}
 export interface SessionsData {
   stats: SessionStats;
   donutData: SessionDonutSlice[];
   centreBarData: SessionCentreBar[];
   centreTable: SessionCentreRow[];
+  coachBreakdown?: CoachUtilisationRow[];
   meta: ReportMeta;
 }
 

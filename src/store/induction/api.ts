@@ -15,7 +15,20 @@ import {
 export const inductionList = createAsyncThunk(
   'induction/inductionList',
   async (
-    { date, startDate, endDate, page, type, listLimit, search, status, facilityCode }: InductionListRequest,
+    {
+      date,
+      startDate,
+      endDate,
+      page,
+      type,
+      listLimit,
+      search,
+      status,
+      excludeCompleted,
+      sort,
+      today,
+      facilityCode,
+    }: InductionListRequest,
     { rejectWithValue }
   ) => {
     try {
@@ -41,6 +54,15 @@ export const inductionList = createAsyncThunk(
 
       if (status && status !== 'all') {
         payload.status = status;
+      }
+
+      if (excludeCompleted && !(status && status !== 'all')) {
+        payload.excludeCompleted = true;
+      }
+
+      if (sort) {
+        payload.sort = sort;
+        if (today) payload.today = today;
       }
 
       if (facilityCode) {

@@ -5,6 +5,7 @@ import { useDispatch, useSelector } from 'react-redux';
 
 import { AppDispatch, RootState } from '../../../store/store';
 import {
+  acknowledgeTicket,
   addTicketAttachment,
   addTicketComment,
   getTicket,
@@ -14,6 +15,7 @@ import {
 } from '../../../store/tickets/api';
 import { clearCurrentTicket } from '../../../store/tickets/reducers';
 import { formatDateTimeChicago } from '../../../utils/dateUtils';
+import { isTicketFullAccess } from '../access';
 import {
   ACTION_LABELS,
   CATEGORY_META,
@@ -223,6 +225,10 @@ const AttachmentThumb: React.FC<{ src: string; index: number; onOpen: () => void
 const TicketDetailDrawer: React.FC<Props> = ({ ticketId, onClose, onChanged, canEdit = true }) => {
   const dispatch = useDispatch<AppDispatch>();
   const { current, detailLoading, saving } = useSelector((state: RootState) => state.tickets);
+  const currentUser = useSelector((state: RootState) => state.auth.user);
+  // NOC / superadmin / admin tier: Acknowledge, Reassign, and moving a ticket out of the NOC
+  // queue. Everyone else sees the same ticket without those controls (the server enforces it).
+  const fullAccess = isTicketFullAccess();
   const [comment, setComment] = useState('');
   const [reassignees, setReassignees] = useState<SelectedStaff[]>([]);
   const [reassignRecipients, setReassignRecipients] = useState<string[]>([]);
@@ -245,17 +251,19 @@ const TicketDetailDrawer: React.FC<Props> = ({ ticketId, onClose, onChanged, can
   };
 
   const handleStatus = async (newStatus: TicketStatus) => {
-    // A comment is optional on close — if one has been typed it is recorded with
-    // the closure, otherwise the ticket simply closes.
+    // A note is optional on close and when sending a ticket back to the NOC — if one has
+    // been typed it is recorded with the change (and included in the NOC's email), otherwise
+    // the status simply changes.
+    const carriesNote = newStatus === 'closed' || newStatus === 'noc';
     try {
       await dispatch(
         updateTicketStatus({
           ticketId,
           newStatus,
-          ...(newStatus === 'closed' && comment.trim() ? { comment: comment.trim() } : {}),
+          ...(carriesNote && comment.trim() ? { comment: comment.trim() } : {}),
         })
       ).unwrap();
-      if (newStatus === 'closed') setComment('');
+      if (carriesNote) setComment('');
       afterMutation(`Ticket moved to ${STATUS_META[newStatus].label}`);
     } catch (e) {
       toast.error(typeof e === 'string' ? e : 'Could not update status');
@@ -270,6 +278,17 @@ const TicketDetailDrawer: React.FC<Props> = ({ ticketId, onClose, onChanged, can
       afterMutation('Comment added');
     } catch (e) {
       toast.error(typeof e === 'string' ? e : 'Could not add comment');
+    }
+  };
+
+  const handleAcknowledge = async () => {
+    // The NOC member taking the ticket becomes its assignee and it moves to In Progress.
+    const name = [currentUser?.firstName, currentUser?.lastName].filter(Boolean).join(' ').trim() || currentUser?.email;
+    try {
+      await dispatch(acknowledgeTicket({ ticketId, repId: currentUser?.userId, repName: name })).unwrap();
+      afterMutation('Ticket acknowledged — now In Progress');
+    } catch (e) {
+      toast.error(typeof e === 'string' ? e : 'Could not acknowledge the ticket');
     }
   };
 
@@ -326,6 +345,11 @@ const TicketDetailDrawer: React.FC<Props> = ({ ticketId, onClose, onChanged, can
   // Status selector options: the simplified Open → In Progress → Closed set,
   // plus the ticket's current status if it is a legacy value (noc/verify) so the
   // dropdown always reflects reality.
+  // Only the person a ticket is assigned to, or the NOC team / admins, can change its status
+  // (the server enforces the same rule); everyone else can still read it and comment. A ticket
+  // waiting in the NOC queue is the NOC team's to move on.
+  const isAssignee = Boolean(ticket && currentUser?.userId && ticket.assignedToId === currentUser.userId);
+  const statusLocked = Boolean(ticket && !fullAccess && (ticket.status === 'noc' || !isAssignee));
   const statusOptions: TicketStatus[] = ticket
     ? SELECTABLE_STATUSES.includes(ticket.status)
       ? SELECTABLE_STATUSES
@@ -423,18 +447,37 @@ const TicketDetailDrawer: React.FC<Props> = ({ ticketId, onClose, onChanged, can
                   {/* Inline status selector — Open → In Progress → Closed.
                       Read-only users see the status as a static pill instead. */}
                   {canEdit ? (
-                    <select
-                      className={`rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-[12px] font-semibold outline-none focus:border-[#21295A] disabled:cursor-not-allowed disabled:opacity-60 ${STATUS_META[ticket.status].pill}`}
-                      disabled={saving}
-                      value={ticket.status}
-                      onChange={e => handleStatus(e.target.value as TicketStatus)}
-                    >
-                      {statusOptions.map(s => (
-                        <option key={s} value={s}>
-                          {STATUS_META[s].label}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        className={`rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-[12px] font-semibold outline-none focus:border-[#21295A] disabled:cursor-not-allowed disabled:opacity-60 ${STATUS_META[ticket.status].pill}`}
+                        disabled={saving || statusLocked}
+                        value={ticket.status}
+                        onChange={e => handleStatus(e.target.value as TicketStatus)}
+                      >
+                        {statusOptions.map(s => (
+                          <option key={s} value={s}>
+                            {STATUS_META[s].label}
+                          </option>
+                        ))}
+                      </select>
+                      {ticket.status === 'noc' && fullAccess && (
+                        <button
+                          className="rounded-lg bg-[#21295A] px-3 py-1 text-[12px] font-bold text-white transition hover:bg-[#2d3570] disabled:opacity-50"
+                          disabled={saving}
+                          type="button"
+                          onClick={handleAcknowledge}
+                        >
+                          Acknowledge
+                        </button>
+                      )}
+                      {statusLocked && (
+                        <span className="text-[11px] font-medium text-blue-600">
+                          {ticket.status === 'noc'
+                            ? 'Waiting for the NOC team'
+                            : 'Only the assigned person or the NOC team can change the status'}
+                        </span>
+                      )}
+                    </div>
                   ) : (
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${STATUS_META[ticket.status].pill}`}
@@ -582,31 +625,35 @@ const TicketDetailDrawer: React.FC<Props> = ({ ticketId, onClose, onChanged, can
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 border-t border-gray-50 pt-3">
-                    <StaffAssigneeSelect
-                      className="rounded-lg border border-gray-200 bg-gray-50 px-2 py-1.5 text-[12px] outline-none focus:border-[#21295A]"
-                      facilityCode={ticket?.facilityCode}
-                      value={reassignees}
-                      onChange={setReassignees}
-                    />
-                    <button
-                      className="flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-[12px] font-bold text-[#21295A] transition hover:bg-gray-50 disabled:opacity-50"
-                      disabled={saving}
-                      type="button"
-                      onClick={handleReassign}
-                    >
-                      <RefreshIcon className="h-3.5 w-3.5" />
-                      Reassign
-                    </button>
-                  </div>
+                  {fullAccess && (
+                    <>
+                      <div className="flex flex-wrap items-center gap-2 border-t border-gray-50 pt-3">
+                        <StaffAssigneeSelect
+                          className="rounded-lg border border-gray-200 bg-gray-50 px-2 py-1.5 text-[12px] outline-none focus:border-[#21295A]"
+                          facilityCode={ticket?.facilityCode}
+                          value={reassignees}
+                          onChange={setReassignees}
+                        />
+                        <button
+                          className="flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-[12px] font-bold text-[#21295A] transition hover:bg-gray-50 disabled:opacity-50"
+                          disabled={saving}
+                          type="button"
+                          onClick={handleReassign}
+                        >
+                          <RefreshIcon className="h-3.5 w-3.5" />
+                          Reassign
+                        </button>
+                      </div>
 
-                  <EmailTagInput
-                    emails={reassignRecipients}
-                    fieldClass={compactFieldClass}
-                    label="CC Emails (Optional)"
-                    labelClass={compactLabelClass}
-                    onChange={setReassignRecipients}
-                  />
+                      <EmailTagInput
+                        emails={reassignRecipients}
+                        fieldClass={compactFieldClass}
+                        label="CC Emails (Optional)"
+                        labelClass={compactLabelClass}
+                        onChange={setReassignRecipients}
+                      />
+                    </>
+                  )}
                 </div>
               )}
             </div>

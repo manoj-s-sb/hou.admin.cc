@@ -11,6 +11,10 @@ module.exports = {
         'mona-condensed': ['Mona Sans Condensed', 'Inter', 'sans-serif'],
       },
       screens: {
+        // Sidebar breakpoint: at least this wide shows the fixed sidebar, narrower (phones and
+        // tablets, incl. 1280px-wide ones) gets the slide-out menu. Keep in step with
+        // SIDEBAR_FIXED_MIN_WIDTH in src/constants/layout.ts.
+        nav: '1366px',
         desktop: '1500px',
       },
       // Centre Management / Membership design tokens (formerly centres.css :root vars).

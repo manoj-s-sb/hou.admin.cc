@@ -33,6 +33,11 @@ interface AssignableStaffRow {
   status: string;
 }
 
+// Typing an outside email as the assignee ("Enter an email…") is switched OFF for now — not
+// needed at the moment. Flip this to true to bring the option (and its input box) back; the
+// code behind it is untouched. (CC emails on the ticket form are a separate field and stay.)
+const ALLOW_EXTERNAL_EMAIL_ASSIGNEE = false;
+
 // Sentinel <option> value for "type an email instead of picking someone from
 // the list" — distinct from any real staffId/email so it can never collide
 // with an actual selectable person.
@@ -66,6 +71,10 @@ interface Props {
   onChange: (next: SelectedStaff[]) => void;
   className?: string;
   disabled?: boolean;
+  /** NOC-only mode (for people without the full ticket tools): the list is the NOC team and
+   * nothing else — no "Assign to me", no superadmins, no typed email. The server enforces the
+   * same thing (it returns only NOC members to these callers), so this is just the matching UI. */
+  nocOnly?: boolean;
 }
 
 /**
@@ -86,7 +95,14 @@ interface Props {
  * yet onboarded) — Assign To is entirely optional, so this field can also be
  * left empty to file the ticket under the centre with nobody assigned yet.
  */
-const StaffAssigneeSelect: React.FC<Props> = ({ facilityCode, value, onChange, className, disabled }) => {
+const StaffAssigneeSelect: React.FC<Props> = ({
+  facilityCode,
+  value,
+  onChange,
+  className,
+  disabled,
+  nocOnly = false,
+}) => {
   const currentUser = useSelector((state: RootState) => state.auth.user);
 
   const [staffList, setStaffList] = useState<AssignableStaffRow[]>([]);
@@ -94,7 +110,9 @@ const StaffAssigneeSelect: React.FC<Props> = ({ facilityCode, value, onChange, c
   const [listError, setListError] = useState('');
 
   useEffect(() => {
-    if (!facilityCode) return;
+    // NOC-only mode doesn't depend on the centre (the NOC team is central) — the server
+    // returns the NOC members whatever centre is sent.
+    if (!facilityCode && !nocOnly) return;
     let cancelled = false;
     setIsListLoading(true);
     setListError('');
@@ -113,7 +131,7 @@ const StaffAssigneeSelect: React.FC<Props> = ({ facilityCode, value, onChange, c
     return () => {
       cancelled = true;
     };
-  }, [facilityCode]);
+  }, [facilityCode, nocOnly]);
 
   // Superadmins are global, not centre-scoped — fetched once, independently of
   // the centre-scoped staffList above, into local state so the two never clobber
@@ -121,6 +139,11 @@ const StaffAssigneeSelect: React.FC<Props> = ({ facilityCode, value, onChange, c
   const [superAdmins, setSuperAdmins] = useState<AssignableStaffRow[]>([]);
   const [isLoadingSuperAdmins, setIsLoadingSuperAdmins] = useState(false);
   useEffect(() => {
+    if (nocOnly) {
+      setSuperAdmins([]);
+      setIsLoadingSuperAdmins(false);
+      return;
+    }
     let cancelled = false;
     setIsLoadingSuperAdmins(true);
     api
@@ -139,25 +162,62 @@ const StaffAssigneeSelect: React.FC<Props> = ({ facilityCode, value, onChange, c
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [nocOnly]);
+
+  // The NOC team — central, not tied to this centre, so fetched on its own (like the
+  // superadmins) for the full list. In NOC-only mode the main list above already IS the NOC
+  // team (the server forces that), so nothing extra is fetched.
+  const [nocMembers, setNocMembers] = useState<AssignableStaffRow[]>([]);
+  const [isLoadingNoc, setIsLoadingNoc] = useState(false);
+  useEffect(() => {
+    if (nocOnly) {
+      setNocMembers([]);
+      setIsLoadingNoc(false);
+      return;
+    }
+    let cancelled = false;
+    setIsLoadingNoc(true);
+    api
+      .post(endpoints.tickets, { action: 'assignableStaff', role: 'noc', limit: 100, offset: 0 })
+      .then(res => {
+        if (cancelled) return;
+        const rows = (res.data?.data?.staff ?? []) as AssignableStaffRow[];
+        setNocMembers(rows.filter(s => isActiveStatus(s.status)));
+      })
+      .catch(() => {
+        if (!cancelled) setNocMembers([]);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingNoc(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [nocOnly]);
 
   // list_assignable_staff itself scopes by facilityCode server-side — trust
   // that, only filter active here.
   const activeStaff = staffList.filter(s => isActiveStatus(s.status));
 
-  const meEntry: SelectedStaff | null = currentUser
-    ? {
-        staffId: currentUser.userId,
-        name: [currentUser.firstName, currentUser.lastName].filter(Boolean).join(' ').trim() || currentUser.email,
-        email: currentUser.email,
-      }
-    : null;
+  const meEntry: SelectedStaff | null =
+    currentUser && !nocOnly
+      ? {
+          staffId: currentUser.userId,
+          name: [currentUser.firstName, currentUser.lastName].filter(Boolean).join(' ').trim() || currentUser.email,
+          email: currentUser.email,
+        }
+      : null;
 
   const selectedIds = new Set(value.map(v => v.staffId));
-  const selectableStaff = activeStaff.filter(s => !selectedIds.has(s.staffId));
+  // NOC members show once, in their own "NOC team" group, not again under the centre's staff.
+  const nocIds = new Set(nocMembers.map(s => s.staffId));
+  const selectableNoc = nocMembers.filter(s => !selectedIds.has(s.staffId));
+  const selectableStaff = activeStaff.filter(s => !selectedIds.has(s.staffId) && (nocOnly || !nocIds.has(s.staffId)));
   // Someone who's both this centre's staff and a superadmin shows once, in the centre list.
   const centreStaffIds = new Set(activeStaff.map(s => s.staffId));
-  const selectableSuperAdmins = superAdmins.filter(s => !selectedIds.has(s.staffId) && !centreStaffIds.has(s.staffId));
+  const selectableSuperAdmins = superAdmins.filter(
+    s => !selectedIds.has(s.staffId) && !centreStaffIds.has(s.staffId) && !nocIds.has(s.staffId)
+  );
   const meSelectable =
     !!meEntry &&
     !selectedIds.has(meEntry.staffId) &&
@@ -169,7 +229,7 @@ const StaffAssigneeSelect: React.FC<Props> = ({ facilityCode, value, onChange, c
       onChange([...value, meEntry]);
       return;
     }
-    const row = [...activeStaff, ...superAdmins].find(s => s.staffId === staffId);
+    const row = [...activeStaff, ...nocMembers, ...superAdmins].find(s => s.staffId === staffId);
     if (!row) return;
     const name = `${row.firstName} ${row.lastName}`.trim() || row.email;
     onChange([...value, { staffId: row.staffId, name, email: row.email }]);
@@ -210,7 +270,7 @@ const StaffAssigneeSelect: React.FC<Props> = ({ facilityCode, value, onChange, c
   // so there's always at least one option once loading finishes — unlike
   // before this option existed, there's no "nothing left to add" state to
   // show a disabled picker for.
-  const stillLoading = (!!facilityCode && isListLoading) || isLoadingSuperAdmins;
+  const stillLoading = ((!!facilityCode || nocOnly) && isListLoading) || isLoadingSuperAdmins || isLoadingNoc;
 
   return (
     <div>
@@ -229,10 +289,19 @@ const StaffAssigneeSelect: React.FC<Props> = ({ facilityCode, value, onChange, c
             }
           }}
         >
-          <option value="">{stillLoading ? 'Loading…' : 'Add a person…'}</option>
+          <option value="">{stillLoading ? 'Loading…' : nocOnly ? 'Add a NOC team member…' : 'Add a person…'}</option>
           {meSelectable && meEntry && <option value={meEntry.staffId}>★ Assign to me — {meEntry.name}</option>}
+          {selectableNoc.length > 0 && (
+            <optgroup label="NOC team">
+              {selectableNoc.map(s => (
+                <option key={s.staffId} value={s.staffId}>
+                  {`${s.firstName} ${s.lastName}`.trim() || s.email} — {designationOf(s.userType)}
+                </option>
+              ))}
+            </optgroup>
+          )}
           {selectableStaff.length > 0 && (
-            <optgroup label={facilityCode ? "This centre's staff" : 'Staff'}>
+            <optgroup label={nocOnly ? 'NOC team' : facilityCode ? "This centre's staff" : 'Staff'}>
               {selectableStaff.map(s => (
                 <option key={s.staffId} value={s.staffId}>
                   {`${s.firstName} ${s.lastName}`.trim() || s.email} — {designationOf(s.userType)}
@@ -249,10 +318,10 @@ const StaffAssigneeSelect: React.FC<Props> = ({ facilityCode, value, onChange, c
               ))}
             </optgroup>
           )}
-          <option value={CUSTOM_EMAIL_OPTION}>Enter an email…</option>
+          {ALLOW_EXTERNAL_EMAIL_ASSIGNEE && !nocOnly && <option value={CUSTOM_EMAIL_OPTION}>Enter an email…</option>}
         </select>
       </div>
-      {showCustomEmailInput && (
+      {ALLOW_EXTERNAL_EMAIL_ASSIGNEE && showCustomEmailInput && (
         <div className="mt-2">
           <div className="flex gap-2">
             <input

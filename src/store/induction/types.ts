@@ -13,6 +13,12 @@ export interface InductionListRequest {
   /** Free-text filter — matches name, email, or phone (partial, case-insensitive). */
   search?: string;
   status?: string;
+  /** Working-list mode: hide finished bookings (mutually exclusive with `status`). */
+  excludeCompleted?: boolean;
+  /** Order by slot start time; omit for most-recently-modified first. */
+  sort?: 'slotAsc' | 'slotDesc' | 'todayFirst';
+  /** The centre's current date (YYYY-MM-DD) — used by sort 'todayFirst'. */
+  today?: string;
   /** Omit for the global (all-centres) view; pass to scope to one centre. */
   facilityCode?: string;
 }

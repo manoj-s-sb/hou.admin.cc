@@ -331,14 +331,16 @@ export const deleteWaitlistNote = createAsyncThunk<
 /** POST /admin/centres/waitlist/status/update — set the contact status, returns the updated entry. */
 export const updateWaitlistStatus = createAsyncThunk<
   WaitlistEntry,
-  { facilityCode: string; waitlistId: string; status: ContactStatus },
+  { facilityCode: string; waitlistId: string; status: ContactStatus; followUpDate?: string },
   { rejectValue: string }
->('centres/updateWaitlistStatus', async ({ facilityCode, waitlistId, status }, { rejectWithValue }) => {
+>('centres/updateWaitlistStatus', async ({ facilityCode, waitlistId, status, followUpDate }, { rejectWithValue }) => {
   try {
     const res = await api.post<{ data: WaitlistEntry }>(endpoints.centres.waitlistStatusUpdate, {
       facilityCode,
       waitlistId,
       status,
+      // Required by the backend for 'call_back_later'; omitted otherwise.
+      ...(followUpDate ? { followUpDate } : {}),
       changedByName: actorName(),
     });
     return unwrap<WaitlistEntry>(res);
@@ -370,9 +372,17 @@ export const deleteWaitlistEntry = createAsyncThunk<
  */
 export const createLead = createAsyncThunk<
   LeadEntry,
-  { facilityCode: string; name: string; email?: string; phone?: string; subscriptionCode?: string },
+  {
+    facilityCode: string;
+    name: string;
+    email?: string;
+    phone?: string;
+    subscriptionCode?: string;
+    /** 'tour' when transferred from the Tour List — shows as "Tour Visitor" in Enquiries. */
+    source?: 'tour';
+  },
   { rejectValue: string }
->('centres/createLead', async ({ facilityCode, name, email, phone, subscriptionCode }, { rejectWithValue }) => {
+>('centres/createLead', async ({ facilityCode, name, email, phone, subscriptionCode, source }, { rejectWithValue }) => {
   try {
     const res = await api.post<{ data: LeadEntry }>(endpoints.centres.leadsCreate, {
       facilityCode,
@@ -380,6 +390,7 @@ export const createLead = createAsyncThunk<
       email,
       phone,
       planInterest: subscriptionCode,
+      ...(source ? { source } : {}),
     });
     return unwrap<LeadEntry>(res);
   } catch (error) {
@@ -468,14 +479,16 @@ export const deleteLead = createAsyncThunk<
 /** POST /admin/centres/leads/status/update — set the contact status, returns the updated entry. */
 export const updateLeadStatus = createAsyncThunk<
   LeadEntry,
-  { facilityCode: string; leadId: string; status: ContactStatus },
+  { facilityCode: string; leadId: string; status: ContactStatus; followUpDate?: string },
   { rejectValue: string }
->('centres/updateLeadStatus', async ({ facilityCode, leadId, status }, { rejectWithValue }) => {
+>('centres/updateLeadStatus', async ({ facilityCode, leadId, status, followUpDate }, { rejectWithValue }) => {
   try {
     const res = await api.post<{ data: LeadEntry }>(endpoints.centres.leadsStatusUpdate, {
       facilityCode,
       leadId,
       status,
+      // Required by the backend for 'call_back_later'; omitted otherwise.
+      ...(followUpDate ? { followUpDate } : {}),
       changedByName: actorName(),
     });
     return unwrap<LeadEntry>(res);

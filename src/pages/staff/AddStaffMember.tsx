@@ -5,6 +5,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { buildRoute, ROUTES } from '../../constants/routes';
+import { isSuperAdmin } from '../../rbac';
 import { getCentres } from '../../store/centres/api';
 import {
   createStaff,
@@ -45,6 +46,7 @@ import {
   isBelowMinimumAge,
   isCentreScopedLevel,
   isCountryScopedLevel,
+  isFacilityOnlyRoleSet,
   MIN_STAFF_AGE_YEARS,
   sortActiveUnique,
   stripDialCode,
@@ -54,10 +56,74 @@ import {
 import type { FacilitySummary } from '../../store/centres/types';
 import type { AppDispatch, RootState } from '../../store/store';
 
+// ── Draft autosave (add flow only — editing an existing member never touches
+// this). Kept in this browser's localStorage, like the New Centre wizard's draft.
+// Deliberately NOT saved: passwords (never leave plain text in the browser),
+// uploaded documents and photos (files can't be stored there) — those are
+// re-entered after resuming.
+const STAFF_DRAFT_KEY = 'newStaffMemberDraft';
+
+interface StaffDraft {
+  activeStep: StepKey;
+  profile: ProfileFormState;
+  selectedRoles: Record<string, boolean>;
+  accessLevel: string | null;
+  coachProfile: CoachProfileFormState;
+  loginEmail: string;
+  loginEmailOverridden: boolean;
+  sendWelcomeEmail: boolean;
+  twoFAEnabled: boolean;
+  assignedCentres: string[];
+  countryCode: string;
+  modulePerms: PermGrid;
+  touchedModules: string[];
+  walletCreditLimit?: string;
+}
+
+// True only when the admin has actually entered something — an untouched form
+// is never worth saving or offering to "restore".
+const staffDraftHasContent = (d: StaffDraft): boolean =>
+  JSON.stringify(d.profile) !== JSON.stringify(initialProfile) ||
+  Object.values(d.selectedRoles).some(Boolean) ||
+  Boolean(d.accessLevel) ||
+  JSON.stringify(d.coachProfile) !== JSON.stringify(initialCoachProfile) ||
+  d.assignedCentres.length > 0 ||
+  Boolean(d.countryCode) ||
+  d.touchedModules.length > 0 ||
+  d.loginEmailOverridden;
+
+const loadStaffDraft = (): StaffDraft | null => {
+  try {
+    const raw = localStorage.getItem(STAFF_DRAFT_KEY);
+    const draft = raw ? (JSON.parse(raw) as StaffDraft) : null;
+    return draft && staffDraftHasContent(draft) ? draft : null;
+  } catch {
+    return null; // corrupt/old-shape draft — start with a blank form instead of crashing
+  }
+};
+
+const saveStaffDraft = (draft: StaffDraft) => {
+  try {
+    localStorage.setItem(STAFF_DRAFT_KEY, JSON.stringify(draft));
+  } catch {
+    // localStorage unavailable/full — autosave is best-effort only
+  }
+};
+
+const clearStaffDraft = () => {
+  try {
+    localStorage.removeItem(STAFF_DRAFT_KEY);
+  } catch {
+    // ignore
+  }
+};
+
 const AddStaffMember: React.FC = () => {
   const navigate = useNavigate();
   const { staffId } = useParams<{ staffId?: string }>();
   const isEditMode = Boolean(staffId);
+  // Read once, on first render — a saved add-flow draft to resume from.
+  const [initialDraft] = useState<StaffDraft | null>(() => (staffId ? null : loadStaffDraft()));
 
   const goBack = () => {
     if (isEditMode && staffId) navigate(buildRoute.viewStaffMember(staffId));
@@ -78,14 +144,16 @@ const AddStaffMember: React.FC = () => {
   } = useSelector((state: RootState) => state.staff);
 
   // Wizard state
-  const [activeStep, setActiveStep] = useState<StepKey>('profile');
+  const [activeStep, setActiveStep] = useState<StepKey>(initialDraft?.activeStep ?? 'profile');
 
   // Form state
-  const [profile, setProfile] = useState<ProfileFormState>(initialProfile);
-  const [selectedRoles, setSelectedRoles] = useState<Record<string, boolean>>({});
-  const [accessLevel, setAccessLevel] = useState<string | null>(null);
+  const [profile, setProfile] = useState<ProfileFormState>(initialDraft?.profile ?? initialProfile);
+  const [selectedRoles, setSelectedRoles] = useState<Record<string, boolean>>(initialDraft?.selectedRoles ?? {});
+  const [accessLevel, setAccessLevel] = useState<string | null>(initialDraft?.accessLevel ?? null);
   // Coach Profile — only meaningful while 'coach' is one of the selected roles.
-  const [coachProfile, setCoachProfile] = useState<CoachProfileFormState>(initialCoachProfile);
+  const [coachProfile, setCoachProfile] = useState<CoachProfileFormState>(
+    initialDraft?.coachProfile ?? initialCoachProfile
+  );
   const [existingCoachCode, setExistingCoachCode] = useState<string | null>(null);
   // Coach photo — same newly-selected-file vs. already-saved-SAS-URL split as
   // the staff member's own profile photo.
@@ -94,13 +162,13 @@ const AddStaffMember: React.FC = () => {
   const [documents, setDocuments] = useState<Record<string, File>>({});
   const [docErrors, setDocErrors] = useState<Record<string, string>>({});
   const [profileImage, setProfileImage] = useState<string>('');
-  const [loginEmail, setLoginEmail] = useState('');
+  const [loginEmail, setLoginEmail] = useState(initialDraft?.loginEmail ?? '');
   const [defaultPassword, setDefaultPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [sendWelcomeEmail, setSendWelcomeEmail] = useState(true);
+  const [sendWelcomeEmail, setSendWelcomeEmail] = useState(initialDraft?.sendWelcomeEmail ?? true);
   // Tracks whether the login email has been initialised/edited so the
   // auto-fill effect doesn't refill it after the user clears it.
-  const loginEmailInitedRef = useRef(false);
+  const loginEmailInitedRef = useRef(Boolean(initialDraft?.loginEmail));
   // Tracks whether the admin has EXPLICITLY edited Login Email themselves
   // (Account step) -- as opposed to it merely being seeded from the contact
   // email. Login Email defaults to, and stays in sync with, the contact
@@ -111,18 +179,18 @@ const AddStaffMember: React.FC = () => {
   // credential (uniqueId) on the old value — the Staff list (which reads
   // uniqueId) and login itself kept showing/requiring the old email even
   // though the Staff Profile page showed the new one.
-  const loginEmailOverriddenRef = useRef(false);
+  const loginEmailOverriddenRef = useRef(initialDraft?.loginEmailOverridden ?? false);
 
   // Edit-mode prefill state (derived from staffDetails in store)
   const [existingDocs, setExistingDocs] = useState<StaffDocument[]>([]);
   const [existingPhotoUrl, setExistingPhotoUrl] = useState<string>('');
   const [editFacilityCode, setEditFacilityCode] = useState<string>('');
   // Centres a centre-scoped staff member is assigned to (codes). Used for both create & edit.
-  const [assignedCentres, setAssignedCentres] = useState<string[]>([]);
+  const [assignedCentres, setAssignedCentres] = useState<string[]>(initialDraft?.assignedCentres ?? []);
   // Country a country-scoped staff member manages (code). Used instead of centres.
-  const [countryCode, setCountryCode] = useState<string>('');
+  const [countryCode, setCountryCode] = useState<string>(initialDraft?.countryCode ?? '');
   const [editStatus, setEditStatus] = useState<string>('active');
-  const [twoFAEnabled, setTwoFAEnabled] = useState(true);
+  const [twoFAEnabled, setTwoFAEnabled] = useState(initialDraft?.twoFAEnabled ?? true);
   // True while a new role is being persisted (drives the create-role button state).
   const [creatingRole, setCreatingRole] = useState(false);
   // True while a new access level is being persisted.
@@ -131,8 +199,11 @@ const AddStaffMember: React.FC = () => {
   // Module Permissions grid (extended staff config). `touchedModules` records exactly
   // which module ids the admin has manually checked/unchecked, so a role-defaults
   // refresh (on role change) only overwrites modules the admin hasn't customized.
-  const [modulePerms, setModulePerms] = useState<PermGrid>({});
-  const [touchedModules, setTouchedModules] = useState<Set<string>>(() => new Set());
+  const [modulePerms, setModulePerms] = useState<PermGrid>(initialDraft?.modulePerms ?? {});
+  const [touchedModules, setTouchedModules] = useState<Set<string>>(() => new Set(initialDraft?.touchedModules ?? []));
+  // Total this person may credit to member wallets (USD, kept as text while editing). Superadmin-only.
+  const [walletCreditLimit, setWalletCreditLimit] = useState<string>(initialDraft?.walletCreditLimit ?? '');
+  const canSetWalletLimit = isSuperAdmin();
   const [modulePermError, setModulePermError] = useState<string | null>(null);
 
   // Real centre catalogue for the Assigned Centres picker (centre-scoped levels).
@@ -160,6 +231,7 @@ const AddStaffMember: React.FC = () => {
 
   const selectedRoleIds = useMemo(() => Object.keys(selectedRoles).filter(id => selectedRoles[id]), [selectedRoles]);
   const isCoachSelected = Boolean(selectedRoles['coach']);
+  const facilityOnly = isFacilityOnlyRoleSet(selectedRoleIds);
   // Primitive dep so the fetch effect below only re-runs when the ROLE SET actually
   // changes (selectedRoleIds is a fresh array every render otherwise).
   const selectedRoleIdsKey = selectedRoleIds.join(',');
@@ -312,7 +384,7 @@ const AddStaffMember: React.FC = () => {
       })(),
       dob: (data.dateOfBirth ?? '').toString().slice(0, 10),
       gender: data.gender ?? '',
-      employmentType: sp.employmentType ?? 'Full-time',
+      employmentType: sp.employmentType ?? '',
       startDate: (sp.startDate ?? '').toString().slice(0, 10),
       highestQualification: sp.highestQualification ?? '',
       highestQualificationOther: '',
@@ -364,6 +436,9 @@ const AddStaffMember: React.FC = () => {
       data.loginEmail && data.email && data.loginEmail.toLowerCase() !== data.email.toLowerCase()
     );
     setTwoFAEnabled(sp.twoFactorAuth ?? true);
+    setWalletCreditLimit(
+      sp.walletCreditLimit !== null && sp.walletCreditLimit !== undefined ? String(sp.walletCreditLimit) : ''
+    );
 
     // Pre-fill the Module Permissions grid from this member's saved data. Only
     // `custompermission` represents actual admin OVERRIDES — those module ids are
@@ -441,7 +516,9 @@ const AddStaffMember: React.FC = () => {
     profile.lastName.trim() &&
     profile.email.trim() &&
     profile.dob.trim() &&
-    !isBelowMinimumAge(profile.dob)
+    !isBelowMinimumAge(profile.dob) &&
+    stripDialCode(profile.phone).trim() &&
+    profile.employmentType.trim()
   );
   const [showProfileErrors, setShowProfileErrors] = useState(false);
 
@@ -468,7 +545,16 @@ const AddStaffMember: React.FC = () => {
   };
 
   const toggleRole = (key: string) => {
-    setSelectedRoles(prev => ({ ...prev, [key]: !prev[key] }));
+    const next = { ...selectedRoles, [key]: !selectedRoles[key] };
+    setSelectedRoles(next);
+    // Staff / Coach only → Country and Global levels aren't allowed. If one is
+    // currently picked, clear it so an invalid combination can't be saved. (Only on
+    // a user toggle — never on load, so an existing member's saved level isn't wiped.)
+    const nextIds = Object.keys(next).filter(id => next[id]);
+    const current = accessLevels.find(l => l.id === accessLevel) ?? null;
+    if (isFacilityOnlyRoleSet(nextIds) && current && !isCentreScopedLevel(current)) {
+      setAccessLevel(null);
+    }
   };
 
   // The currently-selected access level, and whether it scopes to specific centres.
@@ -582,7 +668,8 @@ const AddStaffMember: React.FC = () => {
     setCreatingAccessLevel(true);
     try {
       const level = await dispatch(createStaffAccessLevel({ label, description, scopeType })).unwrap();
-      setAccessLevel(level.id);
+      // Don't auto-select a Global level for a Staff/Coach-only member.
+      if (!(facilityOnly && scopeType === 'global')) setAccessLevel(level.id);
       toast.success(`Access level “${level.label}” created`);
       return true;
     } catch (e) {
@@ -606,6 +693,10 @@ const AddStaffMember: React.FC = () => {
           hourlyRate: coachProfile.hourlyRate.trim() ? Number(coachProfile.hourlyRate) : null,
         }
       : undefined;
+  // Superadmin-only. Blank = no limit (null clears a saved one); omitted entirely for anyone else
+  // so the backend keeps whatever is stored.
+  const buildWalletLimitPayload = () =>
+    canSetWalletLimit ? { walletCreditLimit: walletCreditLimit.trim() ? Number(walletCreditLimit) : null } : {};
   const buildSelectedCertificationIds = (): string[] =>
     certifications.filter(c => profile.certifications[c.id]).map(c => c.id);
   // Never send a bare dial code with no actual number typed — profile.phone
@@ -619,9 +710,9 @@ const AddStaffMember: React.FC = () => {
     if (!profile.email.trim()) return 'Email is required';
     if (!profile.dob.trim()) return 'Date of birth is required';
     if (isBelowMinimumAge(profile.dob)) return `Staff member must be at least ${MIN_STAFF_AGE_YEARS} years old`;
-    if (stripDialCode(profile.phone).trim() && !dialCodeOf(profile.phone)) {
-      return 'Select a country code for the phone number';
-    }
+    if (!stripDialCode(profile.phone).trim()) return 'Phone number is required';
+    if (!dialCodeOf(profile.phone)) return 'Select a country code for the phone number';
+    if (!profile.employmentType.trim()) return 'Employment type is required';
     if (draft) return null;
     if (buildSelectedRoleIds().length === 0) return 'Select at least one role';
     if (!accessLevel) return 'Select an access level';
@@ -629,6 +720,9 @@ const AddStaffMember: React.FC = () => {
       return 'Assign at least one centre for centre-scoped access';
     if (requiresCountry && !countryCode) return 'Select a country for country-scoped access';
     if (!loginEmail.trim()) return 'Login email is required';
+    if (canSetWalletLimit && walletCreditLimit.trim() && !(Number(walletCreditLimit) >= 0)) {
+      return 'Wallet credit limit must be 0 or more';
+    }
     if (isEditMode) return null;
     const pwError = validatePassword(defaultPassword);
     if (pwError) return pwError;
@@ -704,6 +798,7 @@ const AddStaffMember: React.FC = () => {
             documents: [...existingEntries, ...newDocEntries],
             twoFactorAuth: twoFAEnabled,
             twoFactorMethod: twoFAEnabled ? 'email' : '',
+            ...buildWalletLimitPayload(),
           },
           ...(profileImage ? { profileImageUrl: profileImage } : {}),
         })
@@ -749,6 +844,7 @@ const AddStaffMember: React.FC = () => {
           documents: newDocEntries,
           twoFactorAuth: twoFAEnabled,
           twoFactorMethod: twoFAEnabled ? 'email' : '',
+          ...buildWalletLimitPayload(),
         },
         loginEmail: (loginEmail || profile.email).trim(),
         defaultPassword,
@@ -768,6 +864,7 @@ const AddStaffMember: React.FC = () => {
     );
 
     if (createStaff.fulfilled.match(action)) {
+      clearStaffDraft(); // the member now exists for real — stop offering this draft
       // Refresh the cached list (scope-aware — see buildStaffListParams) so the new
       // member shows immediately, even when they're country-/global-scoped and the
       // viewer's own facility/country wouldn't otherwise include them.
@@ -825,9 +922,12 @@ const AddStaffMember: React.FC = () => {
     if (isEditMode && isDetailsLoading) return;
     if (activeStep === 'profile' && !isProfileValid) {
       setShowProfileErrors(true);
-      toast.error('Fill in every required field (First Name, Last Name, Email, Date of Birth) to continue', {
-        id: 'staff-profile-step-error',
-      });
+      toast.error(
+        'Fill in every required field (First Name, Last Name, Email, Phone Number, Date of Birth, Employment Type) to continue',
+        {
+          id: 'staff-profile-step-error',
+        }
+      );
       return;
     }
     const next = STEPS[activeIndex + 1];
@@ -845,12 +945,101 @@ const AddStaffMember: React.FC = () => {
     if (isEditMode && isDetailsLoading) return;
     if (activeStep === 'profile' && key !== 'profile' && !isProfileValid) {
       setShowProfileErrors(true);
-      toast.error('Fill in every required field (First Name, Last Name, Email, Date of Birth) to continue', {
-        id: 'staff-profile-step-error',
-      });
+      toast.error(
+        'Fill in every required field (First Name, Last Name, Email, Phone Number, Date of Birth, Employment Type) to continue',
+        {
+          id: 'staff-profile-step-error',
+        }
+      );
       return;
     }
     setActiveStep(key);
+  };
+
+  // ── Draft autosave / restore (add flow only) ──
+  // The effect below runs once on mount and once after Clear Draft with
+  // nothing new to save — this flag skips exactly those runs.
+  const skipNextSaveRef = useRef(true);
+  useEffect(() => {
+    if (isEditMode) return;
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
+    const draft: StaffDraft = {
+      activeStep,
+      profile,
+      selectedRoles,
+      accessLevel,
+      coachProfile,
+      loginEmail,
+      loginEmailOverridden: loginEmailOverriddenRef.current,
+      sendWelcomeEmail,
+      twoFAEnabled,
+      assignedCentres,
+      countryCode,
+      modulePerms,
+      touchedModules: Array.from(touchedModules),
+      walletCreditLimit,
+    };
+    if (staffDraftHasContent(draft)) saveStaffDraft(draft);
+    else clearStaffDraft(); // back to blank — nothing left worth restoring
+  }, [
+    isEditMode,
+    activeStep,
+    profile,
+    selectedRoles,
+    accessLevel,
+    coachProfile,
+    loginEmail,
+    sendWelcomeEmail,
+    twoFAEnabled,
+    assignedCentres,
+    countryCode,
+    modulePerms,
+    touchedModules,
+    walletCreditLimit,
+  ]);
+
+  useEffect(() => {
+    if (initialDraft) {
+      toast("Restored your unsaved draft. Passwords, photos and documents aren't saved, so add them again.", {
+        id: 'staff-draft-restored',
+        icon: '📝',
+        duration: 6000,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Add flow only — wipes the autosaved draft and puts every field back to blank.
+  const handleClearDraft = () => {
+    if (!window.confirm('Clear your saved draft? This empties every field on this form — it cannot be undone.')) return;
+    clearStaffDraft();
+    skipNextSaveRef.current = true;
+    loginEmailInitedRef.current = false;
+    loginEmailOverriddenRef.current = false;
+    setActiveStep('profile');
+    setProfile(initialProfile);
+    setSelectedRoles({});
+    setAccessLevel(null);
+    setCoachProfile(initialCoachProfile);
+    setCoachPhotoImage('');
+    setDocuments({});
+    setDocErrors({});
+    setProfileImage('');
+    setLoginEmail('');
+    setDefaultPassword('');
+    setConfirmPassword('');
+    setSendWelcomeEmail(true);
+    setTwoFAEnabled(true);
+    setAssignedCentres([]);
+    setCountryCode('');
+    setModulePerms({});
+    setTouchedModules(new Set());
+    setModulePermError(null);
+    setShowProfileErrors(false);
+    toast('Draft cleared', { icon: '🗑️' });
   };
 
   const nextStepLabel = STEPS[activeIndex + 1]?.key === 'account' ? 'Account Setup' : STEPS[activeIndex + 1]?.label;
@@ -879,6 +1068,15 @@ const AddStaffMember: React.FC = () => {
               : 'Fill in details across all sections then save.'}
           </p>
         </div>
+        {!isEditMode && (
+          <button
+            className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-gray-500 transition hover:text-[#21295A]"
+            type="button"
+            onClick={handleClearDraft}
+          >
+            Clear Draft
+          </button>
+        )}
       </div>
 
       {isEditMode && isDetailsLoading && (
@@ -918,6 +1116,7 @@ const AddStaffMember: React.FC = () => {
               accessLevel={accessLevel}
               accessLevels={accessLevels}
               assignedCentres={assignedCentres}
+              canSetWalletLimit={canSetWalletLimit}
               centres={centres}
               centresLoading={centresLoading}
               coachCode={existingCoachCode}
@@ -928,6 +1127,7 @@ const AddStaffMember: React.FC = () => {
               creatingAccessLevel={creatingAccessLevel}
               creatingRole={creatingRole}
               existingCoachPhotoUrl={existingCoachPhotoUrl}
+              facilityOnly={facilityOnly}
               isCoachSelected={isCoachSelected}
               isConfigLoading={isConfigLoading}
               modulePermissionDefaults={defaultsGrid}
@@ -939,10 +1139,12 @@ const AddStaffMember: React.FC = () => {
               selectedRoles={selectedRoles}
               showAssignedCentres={requiresAssignedCentres}
               showCountry={requiresCountry}
+              walletCreditLimit={walletCreditLimit}
               onChangeCentres={setAssignedCentres}
               onChangeCoachProfile={setCoachProfile}
               onChangeCountry={setCountryCode}
               onChangeModulePermissions={onChangeModulePermissions}
+              onChangeWalletCreditLimit={setWalletCreditLimit}
               onCreateAccessLevel={handleCreateAccessLevel}
               onCreateRole={handleCreateRole}
               onRemoveCoachPhoto={() => setCoachPhotoImage('')}

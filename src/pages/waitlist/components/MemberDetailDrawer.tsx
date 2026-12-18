@@ -14,10 +14,18 @@ export interface DetailField {
   value: string;
 }
 
-export const STATUS_META: Record<ContactStatus, { label: string; className: string }> = {
-  not_contacted: { label: 'Not Contacted', className: 'border-gray-200 bg-gray-50 text-gray-500' },
+export type StatusMeta = Record<ContactStatus, { label: string; className: string }>;
+
+// Waitlist statuses (the defaults for this drawer). The record covers every key; the
+// enquiry-only "tour_scheduled" is never offered on the waitlist (see STATUS_ORDER), and
+// the waitlist-only "interested" is never offered on enquiries (see LEAD_STATUS_ORDER).
+export const STATUS_META: StatusMeta = {
+  not_contacted: { label: 'New', className: 'border-gray-300 bg-gray-100 text-gray-600' },
   contacted: { label: 'Contacted', className: 'border-blue-200 bg-blue-50 text-blue-700' },
+  interested: { label: 'Interested', className: 'border-indigo-200 bg-indigo-50 text-indigo-700' },
+  call_back_later: { label: 'Contact Later', className: 'border-purple-200 bg-purple-50 text-purple-700' },
   no_response: { label: 'No Response', className: 'border-amber-200 bg-amber-50 text-amber-700' },
+  tour_scheduled: { label: 'Tour Scheduled', className: 'border-teal-200 bg-teal-50 text-teal-700' },
   converted: { label: 'Converted', className: 'border-green-200 bg-green-50 text-green-700' },
   not_interested: { label: 'Not Interested', className: 'border-red-200 bg-red-50 text-red-700' },
 };
@@ -25,10 +33,54 @@ export const STATUS_META: Record<ContactStatus, { label: string; className: stri
 export const STATUS_ORDER: ContactStatus[] = [
   'not_contacted',
   'contacted',
+  'interested',
+  'call_back_later',
   'no_response',
   'converted',
   'not_interested',
 ];
+
+// Enquiries use a slightly different pipeline (staff work through them in this order).
+export const LEAD_STATUS_META: StatusMeta = {
+  ...STATUS_META,
+  not_contacted: { label: 'New', className: 'border-gray-300 bg-gray-100 text-gray-600' },
+};
+
+export const LEAD_STATUS_ORDER: ContactStatus[] = [
+  'not_contacted',
+  'contacted',
+  'call_back_later',
+  'no_response',
+  'tour_scheduled',
+  'converted',
+  'not_interested',
+];
+
+/** Parses a YYYY-MM-DD follow-up date as a local date (new Date('YYYY-MM-DD') would be UTC). */
+const parseFollowUp = (value: string): Date => new Date(`${value}T00:00:00`);
+
+export const formatFollowUpDate = (value: string): string =>
+  parseFollowUp(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** True when the follow-up date is before today (today itself is still "due", not overdue). */
+export const isFollowUpOverdue = (value: string): boolean => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return parseFollowUp(value).getTime() < today.getTime();
+};
+
+/** True when the follow-up is due today or earlier — what staff should chase now. */
+export const isFollowUpDue = (value: string): boolean => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return parseFollowUp(value).getTime() <= today.getTime();
+};
+
+const todayInputValue = (): string => {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
 
 interface MemberDetailDrawerProps {
   title: string;
@@ -38,7 +90,13 @@ interface MemberDetailDrawerProps {
   notes: AdminNote[];
   status?: ContactStatus;
   statusHistory?: StatusHistoryEntry[];
-  onStatusChange?: (status: ContactStatus) => Promise<void>;
+  /** Labels/colours and chip order. Defaults to the waitlist's statuses. */
+  statusMeta?: StatusMeta;
+  statusOrder?: ContactStatus[];
+  /** YYYY-MM-DD, shown while status is 'call_back_later'. */
+  followUpDate?: string | null;
+  /** `followUpDate` is only passed for 'call_back_later'. */
+  onStatusChange?: (status: ContactStatus, followUpDate?: string) => Promise<void>;
   onAddNote: (text: string) => Promise<void>;
   onDeleteNote?: (noteId: string) => Promise<void>;
   /** When set, shows a delete icon for the whole entry (only offered where that's
@@ -55,12 +113,19 @@ const MemberDetailDrawer: React.FC<MemberDetailDrawerProps> = ({
   notes,
   status,
   statusHistory,
+  statusMeta = STATUS_META,
+  statusOrder = STATUS_ORDER,
+  followUpDate,
   onStatusChange,
   onAddNote,
   onDeleteNote,
   onDeleteEntry,
   onClose,
 }) => {
+  // The follow-up date picker only exists where "Contact Later" is offered (waitlist and enquiries).
+  const supportsFollowUp = statusOrder.includes('call_back_later');
+  const [pickingFollowUp, setPickingFollowUp] = useState(false);
+  const [followUpInput, setFollowUpInput] = useState('');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [statusSaving, setStatusSaving] = useState(false);
@@ -111,10 +176,25 @@ const MemberDetailDrawer: React.FC<MemberDetailDrawerProps> = ({
   };
 
   const handleStatusClick = async (next: ContactStatus) => {
-    if (!onStatusChange || next === status || statusSaving) return;
+    if (!onStatusChange || statusSaving) return;
+    // "Contact Later" needs a date first — open the picker instead of saving right away.
+    // (Clicking it again while already set lets staff reschedule.)
+    if (supportsFollowUp && next === 'call_back_later') {
+      setFollowUpInput(followUpDate || '');
+      setPickingFollowUp(true);
+      return;
+    }
+    if (next === status) return;
+    setPickingFollowUp(false);
+    await saveStatus(next);
+  };
+
+  const saveStatus = async (next: ContactStatus, date?: string) => {
+    if (!onStatusChange) return;
     setStatusSaving(true);
     try {
-      await onStatusChange(next);
+      await onStatusChange(next, date);
+      setPickingFollowUp(false);
     } catch (error) {
       const message = error instanceof Error ? error.message : typeof error === 'string' ? error : undefined;
       toast.error(message || 'Failed to update status');
@@ -192,8 +272,8 @@ const MemberDetailDrawer: React.FC<MemberDetailDrawerProps> = ({
             <div className="mb-5">
               <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">Contact Status</p>
               <div className="flex flex-wrap gap-2">
-                {STATUS_ORDER.map(s => {
-                  const meta = STATUS_META[s];
+                {statusOrder.map(s => {
+                  const meta = statusMeta[s];
                   const active = s === status;
                   return (
                     <button
@@ -210,6 +290,49 @@ const MemberDetailDrawer: React.FC<MemberDetailDrawerProps> = ({
                   );
                 })}
               </div>
+
+              {supportsFollowUp && status === 'call_back_later' && followUpDate && !pickingFollowUp && (
+                <p
+                  className={`mt-2 text-[12px] font-semibold ${
+                    isFollowUpOverdue(followUpDate) ? 'text-red-600' : 'text-purple-700'
+                  }`}
+                >
+                  Follow up on {formatFollowUpDate(followUpDate)}
+                  {isFollowUpOverdue(followUpDate) ? ' · Overdue' : ''}
+                </p>
+              )}
+
+              {supportsFollowUp && pickingFollowUp && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-purple-100 bg-purple-50/50 px-3 py-2.5">
+                  <label className="text-[12px] font-semibold text-gray-600" htmlFor="follow-up-date">
+                    Contact on
+                  </label>
+                  <input
+                    className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-[13px] text-gray-700"
+                    id="follow-up-date"
+                    min={todayInputValue()}
+                    type="date"
+                    value={followUpInput}
+                    onChange={e => setFollowUpInput(e.target.value)}
+                  />
+                  <button
+                    className="rounded-lg bg-[#21295A] px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-50"
+                    disabled={!followUpInput || statusSaving}
+                    type="button"
+                    onClick={() => saveStatus('call_back_later', followUpInput)}
+                  >
+                    {statusSaving ? 'Saving…' : 'Save'}
+                  </button>
+                  <button
+                    className="rounded-lg px-2 py-1.5 text-[12px] font-semibold text-gray-500 hover:bg-gray-100"
+                    disabled={statusSaving}
+                    type="button"
+                    onClick={() => setPickingFollowUp(false)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
 
               {statusHistory && statusHistory.length > 0 && (
                 <div className="mt-3">
@@ -234,7 +357,8 @@ const MemberDetailDrawer: React.FC<MemberDetailDrawerProps> = ({
                       {[...statusHistory].reverse().map(h => (
                         <div key={h.id} className="rounded-xl border border-gray-100 bg-gray-50 px-3.5 py-2.5">
                           <p className="text-[13px] text-gray-700">
-                            Marked <span className="font-semibold">{STATUS_META[h.status].label}</span>
+                            Marked <span className="font-semibold">{statusMeta[h.status]?.label ?? h.status}</span>
+                            {h.followUpDate ? ` · follow up ${formatFollowUpDate(h.followUpDate)}` : ''}
                           </p>
                           <p className="mt-1 text-[11px] text-gray-400">
                             {h.changedByName || 'Admin'} · {noteTimestamp(h.changedAt)}

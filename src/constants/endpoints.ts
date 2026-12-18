@@ -102,6 +102,10 @@ const endpoints = {
     createEvent: `${API_PREFIX}/admin/tailgate/events`,
     review: `${API_PREFIX}/admin/tailgate/review`,
     stats: `${API_PREFIX}/admin/tailgate/stats`,
+    memberViolationCounts: `${API_PREFIX}/admin/tailgate/member-violation-counts`,
+    settings: `${API_PREFIX}/admin/tailgate/settings`,
+    settingsUpdate: `${API_PREFIX}/admin/tailgate/settings/update`,
+    memberLimit: `${API_PREFIX}/admin/tailgate/settings/member-limit`,
   },
   staff: {
     config: `${API_PREFIX}/admin/staff/config`,
@@ -212,15 +216,33 @@ const endpoints = {
   wallets: {
     // POST — every filter optional; {} returns the newest page across all members.
     transactionsList: `${API_PREFIX}/admin/wallets/transactions/list`,
+    // POST { facilityCode?, startDate?, endDate? } — every ADMIN CREDIT in the period + a summary,
+    // for the Export button. A read: anyone who can view Wallet Transactions can call it.
+    transactionsExport: `${API_PREFIX}/admin/wallets/transactions/export`,
     // POST { userIds: string[] } (max 100) — real balances for a page of members
     // already resolved elsewhere (the Members list), not a search of its own.
     balances: `${API_PREFIX}/admin/wallets/balances`,
     // POST — superadmin only (403 for every other role). { userId | email, amount, reason }.
     credit: `${API_PREFIX}/admin/wallets/credit`,
+    // POST — the caller's own credit allowance { unlimited, limit, used, remaining }.
+    creditLimit: `${API_PREFIX}/admin/wallets/credit-limit/get`,
+    // POST { status?, limit? } — over-limit credit requests. Superadmin sees all, others their own.
+    creditRequestsList: `${API_PREFIX}/admin/wallets/credit-requests/list`,
+    // POST — { pending } count for the bell badge. Superadmin only.
+    creditRequestsCount: `${API_PREFIX}/admin/wallets/credit-requests/counts`,
+    // POST { requestId, note? } — superadmin only. Approve credits the wallet now.
+    creditRequestsApprove: `${API_PREFIX}/admin/wallets/credit-requests/approve`,
+    creditRequestsReject: `${API_PREFIX}/admin/wallets/credit-requests/reject`,
   },
   // NE-1: central notifications log. GET, every filter optional (recipient_email,
   // email_type, facility_code, start_date, end_date, skip, limit) — called with
   // none of them, lists every outbound email across the whole portal, newest first.
+  // The bell icon's in-app notifications (the caller's own).
+  inbox: {
+    list: `${API_PREFIX}/admin/inbox/list`,
+    unreadCount: `${API_PREFIX}/admin/inbox/unread-count`,
+    markRead: `${API_PREFIX}/admin/inbox/mark-read`,
+  },
   emailLogs: `${API_PREFIX}/admin/email-logs`,
   // Manual retry for a failed, retryable email — POST { retryDocId, facilityCode? }.
   // Surfaced as "Resend" on a failed row that still has an actionable emailretry

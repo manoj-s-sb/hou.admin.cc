@@ -5,7 +5,7 @@ import { LoaderSpinner } from '../../../components/Loader';
 const BLOCK_REASONS = [
   { value: '', label: 'Select a reason' },
   { value: 'Scheduled Maintenance', label: 'Scheduled Maintenance' },
-  { value: 'Out of service', label: 'Out of service' },
+  { value: 'Out of service', label: 'Out of Service' },
   { value: 'For Demo', label: 'For Demo' },
   { value: 'Other', label: 'Other' },
 ];

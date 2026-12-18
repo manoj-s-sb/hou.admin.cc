@@ -9,6 +9,9 @@ import { centreColour, countryFlag } from '../../centres/constants';
 import BarChart from '../components/BarChart';
 import ChartCard from '../components/ChartCard';
 import StatCard from '../components/StatCard';
+import { ExportBlock } from '../pdf/exportSelection';
+
+import type { BlockId } from '../pdf/blocks';
 
 // Rounded chip used for the status / utilisation / no-show cells.
 const chip = (text: string, cls: string) => (
@@ -101,72 +104,97 @@ const columns: TableColumn<CentreSummaryRow>[] = [
   { id: 'status', label: 'Status', renderCell: v => statusPill(String(v)) },
 ];
 
-const OverviewTab: React.FC<{ data: OverviewData }> = ({ data }) => {
+const OverviewTab: React.FC<{ data: OverviewData; only?: BlockId }> = ({ data, only }) => {
   const { stats } = data;
   const navigate = useNavigate();
+
+  const block0 = (
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+      <StatCard
+        accent="from-indigo-500 to-blue-500"
+        subtitle="vs previous period"
+        title="Active Members"
+        trend={{ value: stats.membersTrendPct, positive: (stats.membersTrendPct ?? 0) >= 0 }}
+        value={stats.totalMembers}
+      />
+      <StatCard
+        accent="from-violet-500 to-purple-500"
+        subtitle="vs previous period"
+        title="Bookings"
+        trend={{ value: stats.bookingsTrendPct, positive: (stats.bookingsTrendPct ?? 0) >= 0 }}
+        value={stats.totalBookings}
+      />
+      <StatCard
+        accent="from-emerald-500 to-teal-500"
+        subtitle="slots filled"
+        title="Utilisation"
+        value={stats.utilisationPct === null ? '—' : `${stats.utilisationPct}%`}
+      />
+      <StatCard
+        accent="from-rose-500 to-red-500"
+        subtitle="of bookings"
+        title="No-show Rate"
+        value={`${stats.noshowPct}%`}
+      />
+    </div>
+  );
+  const block1 = (
+    <ChartCard subtitle="New vs cancelled, by month" title="Membership Growth">
+      <BarChart
+        showValueLabels
+        bars={[
+          { key: 'newMembers', name: 'New', color: '#6366f1' },
+          { key: 'cancelled', name: 'Cancelled', color: '#ef4444' },
+        ]}
+        data={data.membershipGrowth}
+        xKey="month"
+      />
+    </ChartCard>
+  );
+  const block2 = (
+    <ChartCard subtitle="Total booking hours per centre" title="Bookings by Centre">
+      <BarChart
+        colorByPoint
+        bars={[{ key: 'bookingHrs', name: 'Booking hrs', color: '#6366f1' }]}
+        data={data.centreBookings}
+        showLegend={false}
+        xKey="centreId"
+      />
+    </ChartCard>
+  );
+  const block3 = (
+    <ChartCard subtitle="Per-centre rollup — click a row to open that centre's Members" title="Centre Summary">
+      <DataTable<CentreSummaryRow>
+        sortable
+        columns={columns}
+        data={data.centreSummary}
+        emptyState={{ title: 'No centres match these filters' }}
+        getRowId={row => row.centreId}
+        onRowClick={row => navigate(buildRoute.centreModule(row.centreId, 'members'))}
+      />
+    </ChartCard>
+  );
+
+  const parts: Partial<Record<BlockId, React.ReactNode>> = {
+    'overview.kpis': block0,
+    'overview.growth': block1,
+    'overview.bookingsByCentre': block2,
+    'overview.centreSummary': block3,
+  };
+
+  // Export builder's "PDF order" view renders one block on its own.
+  if (only) return <>{parts[only] ?? null}</>;
+
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          accent="from-indigo-500 to-blue-500"
-          subtitle="vs previous period"
-          title="Active Members"
-          trend={{ value: stats.membersTrendPct, positive: (stats.membersTrendPct ?? 0) >= 0 }}
-          value={stats.totalMembers}
-        />
-        <StatCard
-          accent="from-violet-500 to-purple-500"
-          subtitle="vs previous period"
-          title="Bookings"
-          trend={{ value: stats.bookingsTrendPct, positive: (stats.bookingsTrendPct ?? 0) >= 0 }}
-          value={stats.totalBookings}
-        />
-        <StatCard
-          accent="from-emerald-500 to-teal-500"
-          subtitle="slots filled"
-          title="Utilisation"
-          value={stats.utilisationPct === null ? '—' : `${stats.utilisationPct}%`}
-        />
-        <StatCard
-          accent="from-rose-500 to-red-500"
-          subtitle="of bookings"
-          title="No-show Rate"
-          value={`${stats.noshowPct}%`}
-        />
-      </div>
+      <ExportBlock id="overview.kpis">{parts['overview.kpis']}</ExportBlock>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <ChartCard subtitle="New vs cancelled, by month" title="Membership Growth">
-          <BarChart
-            bars={[
-              { key: 'newMembers', name: 'New', color: '#6366f1' },
-              { key: 'cancelled', name: 'Cancelled', color: '#ef4444' },
-            ]}
-            data={data.membershipGrowth}
-            xKey="month"
-          />
-        </ChartCard>
-        <ChartCard subtitle="Total booking hours per centre" title="Bookings by Centre">
-          <BarChart
-            colorByPoint
-            bars={[{ key: 'bookingHrs', name: 'Booking hrs', color: '#6366f1' }]}
-            data={data.centreBookings}
-            showLegend={false}
-            xKey="centreId"
-          />
-        </ChartCard>
+        <ExportBlock id="overview.growth">{parts['overview.growth']}</ExportBlock>
+        <ExportBlock id="overview.bookingsByCentre">{parts['overview.bookingsByCentre']}</ExportBlock>
       </div>
 
-      <ChartCard subtitle="Per-centre rollup — click a row to open that centre's Members" title="Centre Summary">
-        <DataTable<CentreSummaryRow>
-          sortable
-          columns={columns}
-          data={data.centreSummary}
-          emptyState={{ title: 'No centres match these filters' }}
-          getRowId={row => row.centreId}
-          onRowClick={row => navigate(buildRoute.centreModule(row.centreId, 'members'))}
-        />
-      </ChartCard>
+      <ExportBlock id="overview.centreSummary">{parts['overview.centreSummary']}</ExportBlock>
     </div>
   );
 };

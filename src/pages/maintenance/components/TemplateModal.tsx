@@ -466,7 +466,7 @@ const TemplateModal: React.FC<Props> = ({ template, onClose, onSaved }) => {
               </span>
             </div>
             <p className="mt-1 text-[11px] text-gray-400">
-              Every 1 Week = Weekly · 2 Weeks = Bi-Weekly · 3 Months = Quarterly · 6 Months = Half-Yearly
+              Every 1 Week = Weekly · 2 Weeks = Every 2 Weeks · 3 Months = Quarterly · 6 Months = Half-Yearly
             </p>
           </div>
 

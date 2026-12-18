@@ -13,6 +13,7 @@ import { canEditModule } from '../../rbac/permissions';
 import { getMembers, getMembersCount } from '../../store/members/api';
 import { Member, MemberRequest } from '../../store/members/types';
 import { AppDispatch, RootState } from '../../store/store';
+import { billingCycleLabel } from '../../utils/billingCycle';
 import { decodeToken } from '../../utils/decodeToken';
 
 import BulkSendEmailModal from './components/BulkSendEmailModal';
@@ -235,16 +236,14 @@ const Members = () => {
         sortable: false,
         renderCell: params => {
           const cycle = params.row?.billingCycle || '';
-          const label = cycle === 'fortnightly' ? 'Fortnightly' : cycle === 'annual' ? 'Annual' : cycle;
+          const label = billingCycleLabel(cycle);
           return (
             <span className="rounded-md bg-gray-100 px-2 py-0.5 text-[12px] font-medium text-gray-600">{label}</span>
           );
         },
         valueGetter: params => {
           const billingCycle = params.row?.billingCycle || '';
-          if (billingCycle === 'fortnightly') return 'Fortnightly';
-          if (billingCycle === 'annual') return 'Annual';
-          return billingCycle;
+          return billingCycleLabel(billingCycle);
         },
       },
       {
@@ -484,9 +483,9 @@ const Members = () => {
 
       {/* ── Stats Row ───────────────────────────────────────── */}
       {membersCount && (
-        <div className="mb-5 grid grid-cols-6 gap-3">
+        <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {/* Section label — Subscription Overview */}
-          <p className="col-span-6 text-[11px] font-semibold uppercase tracking-widest text-gray-400">
+          <p className="col-span-full text-[11px] font-semibold uppercase tracking-widest text-gray-400">
             Subscription Overview
           </p>
 
@@ -554,7 +553,7 @@ const Members = () => {
           </div>
 
           {/* Section label — Subscription Plans */}
-          <p className="col-span-6 mt-1 text-[11px] font-semibold uppercase tracking-widest text-[#6e6e6e]">
+          <p className="col-span-full mt-1 text-[11px] font-semibold uppercase tracking-widest text-[#6e6e6e]">
             Subscription Plans
           </p>
 
@@ -574,7 +573,7 @@ const Members = () => {
                 </div>
                 <p className="text-[16px] font-bold text-[#202020]">{total.toLocaleString()}</p>
                 <p className="text-[10px] text-[#6e6e6e]">
-                  {plan.annual ?? 0} annual · {plan.fortnightly ?? 0} fortnightly
+                  {plan.annual ?? 0} annual · {plan.fortnightly ?? 0} every 2 weeks
                 </p>
               </div>
             );
@@ -603,7 +602,7 @@ const Members = () => {
               options: [
                 { value: '', label: 'All Cycles' },
                 { value: 'annual', label: 'Annual' },
-                { value: 'fortnightly', label: 'Fortnightly' },
+                { value: 'fortnightly', label: 'Every 2 Weeks' },
               ],
             },
             {

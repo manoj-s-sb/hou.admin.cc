@@ -40,7 +40,7 @@ const ACCESS_LABELS: Record<AccessType, string> = {
   '24/7': '24/7',
   offpeak: '9am–3pm Mon–Fri & 11pm–6am Mon–Sun',
   nightowl: '11pm–6am only',
-  custom: 'Custom hours',
+  custom: 'Custom Hours',
 };
 
 /**
@@ -328,7 +328,7 @@ const PlanDrawer: React.FC<Props> = ({ mode, plan, onClose, onSaved }) => {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 20 }}>
             <div className="flex flex-col gap-1">
               <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-sub">
-                Fortnightly Price (USD) <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
+                Every 2 Weeks Price (USD) <span style={{ color: '#d42b2b', fontSize: '14px', fontWeight: 700 }}>*</span>
               </span>
               <NumberInput
                 className={FIELD}
@@ -393,7 +393,7 @@ const PlanDrawer: React.FC<Props> = ({ mode, plan, onClose, onSaved }) => {
                 <option value="24/7">Full 24/7 access</option>
                 <option value="offpeak">Off-Peak only — 9am–3pm Mon–Fri &amp; 11pm–6am Mon–Sun</option>
                 <option value="nightowl">Night Owl only — 11pm–6am (all days)</option>
-                <option value="custom">Custom hours</option>
+                <option value="custom">Custom Hours</option>
               </select>
             </div>
             <div className="flex flex-col gap-1">
@@ -428,7 +428,7 @@ const PlanDrawer: React.FC<Props> = ({ mode, plan, onClose, onSaved }) => {
 
           {/* Booking limits */}
           <div className="text-xs font-bold uppercase tracking-[0.06em] text-sub">
-            Booking Limits (per fortnightly cycle)
+            Booking Limits (per 2-week cycle)
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14, marginBottom: 14 }}>
             <div className="flex flex-col gap-1">
@@ -509,14 +509,14 @@ const PlanDrawer: React.FC<Props> = ({ mode, plan, onClose, onSaved }) => {
 
           {/* Extra session */}
           <div className="text-xs font-bold uppercase tracking-[0.06em] text-sub">
-            Extra Session Purchase (Fortnightly only)
+            Extra Session Purchase (Every 2 Weeks plans only)
           </div>
           <div
             className="rounded-lg border border-[#b3b7d4] bg-[#ecedf4] px-3.5 py-3 text-xs text-[#21295a]"
             style={{ marginBottom: 14 }}
           >
-            When a member exhausts their fortnightly cycle limit, they can purchase an additional session. Not available
-            on annual plans.
+            When a member exhausts their 2-week cycle limit, they can purchase an additional session. Not available on
+            annual plans.
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 20 }}>
             <div className="flex flex-col gap-1">

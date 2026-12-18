@@ -11,6 +11,7 @@ import { getCentres } from '../../store/centres/api';
 import { AppDispatch, RootState } from '../../store/store';
 import { getTicketCounts, getTickets } from '../../store/tickets/api';
 
+import { isNocMember } from './access';
 import CreateTicketModal from './components/CreateTicketModal';
 import TicketCard from './components/TicketCard';
 import TicketDetailDrawer from './components/TicketDetailDrawer';
@@ -90,14 +91,19 @@ const Tickets: React.FC = () => {
 
   const facilityCode = isCentreScoped ? routeFacility : centreFilter || undefined;
 
+  // A NOC member's "Assigned to Me" includes the whole NOC queue (tickets assigned to the
+  // `noc` role, not to one person), so they send their role along with the request.
+  const userRole = isNocMember() ? 'noc' : undefined;
+
   const loadCounts = useCallback(() => {
-    dispatch(getTicketCounts({ facilityCode }));
-  }, [dispatch, facilityCode]);
+    dispatch(getTicketCounts({ facilityCode, userRole }));
+  }, [dispatch, facilityCode, userRole]);
 
   const loadList = useCallback(() => {
     const params: ListTicketsRequest = {
       facilityCode,
       mine: tab === 'mine' ? true : undefined,
+      userRole: tab === 'mine' ? userRole : undefined,
       status: status || undefined,
       view: activeOnly ? 'active' : undefined,
       overdueOnly: overdueOnly || undefined,
@@ -108,7 +114,7 @@ const Tickets: React.FC = () => {
       limit: PAGE_LIMIT,
     };
     dispatch(getTickets(params));
-  }, [dispatch, facilityCode, tab, status, activeOnly, overdueOnly, category, priority, search, currentPage]);
+  }, [dispatch, facilityCode, userRole, tab, status, activeOnly, overdueOnly, category, priority, search, currentPage]);
 
   useEffect(() => {
     loadList();
@@ -156,8 +162,8 @@ const Tickets: React.FC = () => {
     resetToFirstPage();
   };
 
-  // One status filter drives everything — the three summary chips below AND
-  // the dropdown (In Progress / Closed) are just different ways to set the
+  // One status filter drives everything — the four summary chips below AND
+  // the dropdown (Open / With NOC / In Progress / Closed) are just different ways to set the
   // exact same `status` value. There used to be a separate "Active" bucket
   // (meaning "not closed", overlapping with In Progress) alongside a narrower
   // "Open" dropdown option of the same name — two different things sharing
@@ -179,16 +185,14 @@ const Tickets: React.FC = () => {
 
   const mineCount = counts?.mine ?? 0;
   // All currently-active tickets (every non-closed status — open, with-NOC,
-  // in-progress, needs-verification) so a legacy noc/verify ticket is never
-  // missing from this number even though it has no chip of its own above.
+  // in-progress, and the legacy needs-verification) so a legacy verify ticket is
+  // never missing from this number even though it has no chip of its own above.
   const totalActiveCount = Math.max(0, (counts?.total ?? 0) - (counts?.closed ?? 0));
   const overdueCount = counts?.overdue ?? 0;
 
   // Summary chips — all rendered in one uniform format (dot · label · count).
-  // Each count matches exactly what its filter shows; "With NOC"/"Needs
-  // Verification" stay available via the status dropdown... no wait, they're
-  // not selectable there either (see SELECTABLE_STATUSES) — those two statuses
-  // currently have no manual filter at all, by existing design.
+  // Each count matches exactly what its filter shows. "With NOC" is every ticket
+  // waiting in the NOC queue; the legacy "Needs Verification" status has no chip.
   const summaryChips: {
     key: string;
     label: string;
@@ -204,6 +208,14 @@ const Tickets: React.FC = () => {
       count: counts?.open ?? 0,
       selected: status === 'open',
       onClick: () => selectStatus('open'),
+    },
+    {
+      key: 'noc',
+      label: 'With NOC',
+      dot: 'bg-blue-500',
+      count: counts?.noc ?? 0,
+      selected: status === 'noc',
+      onClick: () => selectStatus('noc'),
     },
     {
       key: 'inprogress',
@@ -376,7 +388,7 @@ const Tickets: React.FC = () => {
                 { value: 'total', label: 'Active' },
                 // Filter dropdown also offers 'open' (unlike SELECTABLE_STATUSES, which
                 // is just the manual status-change choices in the ticket detail view —
-                // you can't manually set a ticket back to 'open', but you can filter by it).
+                // 'open' happens when a ticket is assigned, but you can filter by it).
                 ...(['open', ...SELECTABLE_STATUSES] as TicketStatus[]).map(s => ({
                   value: s,
                   label: STATUS_META[s].label,

@@ -8,7 +8,7 @@
  * constants below so refinement — once a real CENTRE_CREATE_SAMPLE.json is
  * supplied — is localized to this file.
  */
-import { COUNTRY_ISO3_CODES, type PlanMeta } from '../constants';
+import { COUNTRY_ISO3_CODES, currencyForCountry, type PlanMeta } from '../constants';
 
 import type {
   AdditionalFacilityType,
@@ -38,6 +38,11 @@ const stripTz = (tz: string): string => tz.replace(/\s*\(.*\)\s*$/, '').trim();
  * alpha-3 so `facility.countryCode` (lowercase) / `address.country` (uppercase)
  * match the DB's actual shape. Unknown codes fall through to ''. */
 const toIso3 = (code: string): string => COUNTRY_ISO3_CODES[code.toUpperCase()] ?? '';
+
+/** Lowercase currency code every price on this centre is saved in — the saved
+ * centre's own currency when editing, otherwise the one for its country. */
+export const centreCurrency = (state: WizardState): string =>
+  (state.currency || currencyForCountry(state.country)).toLowerCase();
 
 const DAY_KEYS: (keyof OperatingHoursMap)[] = [
   'monday',
@@ -99,7 +104,6 @@ const buildLanes = (state: WizardState): ApiLane[] => {
     }
   };
   push('batting', num(state.battingLanes));
-  push('bowling', num(state.bowlingLanes));
   // "hybrid", not "multipurpose" — matches what real lane documents (and the
   // slots module's laneType) actually use; see facilities/index.tsx's LANE_META.
   push('hybrid', num(state.multipurposeLanes));
@@ -149,7 +153,7 @@ const buildMemberships = (state: WizardState, catalogue: PlanMeta[]): ApiMembers
           regular: {
             fortnightly: p.fortnightlyPrice,
             ...(p.offersAnnual ? { annual: p.annualPrice } : {}),
-            currency: 'usd',
+            currency: centreCurrency(state),
             // Not computed — the real annual/fortnightly relationship isn't a
             // fixed multiplier, so a guessed % would likely be wrong.
             savings: {},
@@ -160,7 +164,7 @@ const buildMemberships = (state: WizardState, catalogue: PlanMeta[]): ApiMembers
         registrationFee: {
           enabled: p.joiningFee > 0,
           amount: p.joiningFee,
-          currency: 'usd',
+          currency: centreCurrency(state),
           appliesOn: 'initial-purchase',
           // Never fabricated — a wrong Stripe id would misroute a real charge.
           stripeProductId: '',
@@ -293,10 +297,20 @@ const buildProducts = (state: WizardState): ApiProductInput[] => {
           openTime: f.openTime,
           closeTime: f.closeTime,
           isAddon: true,
+          // Request-only signal that this is a gym / membership add-on — the backend does not
+          // store it (a stored gym is recognised by subType: "gym").
           bookingModel: 'membership_addon',
+          model: f.gymModel ?? 'individual',
           addonPricing: {
             fortnightlyPrice: f.fortnightlyPrice,
             annualPrice: f.annualPrice,
+            // Only used when the model is "bundled" or "both".
+            bundled: {
+              fortnightlyPrice: f.bundledFortnightlyPrice,
+              annualPrice: f.bundledAnnualPrice ?? null,
+              minMembers: f.bundledMinMembers,
+              maxMembers: f.bundledMaxMembers,
+            },
           },
           sessionRules: {
             durationMinutes: parseInt(f.slotDuration, 10) || 60,
@@ -348,10 +362,13 @@ const buildProducts = (state: WizardState): ApiProductInput[] => {
           annualDiscountPct: f.annualDiscountPct,
           openTime: f.openTime,
           closeTime: f.closeTime,
-          pricing: { perHour: f.chargePerHour ?? 0, currency: 'usd' },
+          pricing: { perHour: f.chargePerHour ?? 0, currency: centreCurrency(state) },
           sessionRules: {
             minHours: toHours(f.minSession) ?? 1,
             maxHours: toHours(f.maxSession) ?? 2,
+            durationMinutes: f.sessionDurationMinutes,
+            maxActiveBookings: f.maxActiveBookings,
+            editCancelCutoffMinutes: f.editCancelCutoffMinutes,
           },
           guestPolicy: {
             maxGuestsPerSlot: f.psUnits,
@@ -360,7 +377,6 @@ const buildProducts = (state: WizardState): ApiProductInput[] => {
           doorPin: { beforeMinutes: f.doorPinBefore ?? 15 },
           facilityPin: { beforeMinutes: f.roomFacilityPinBefore ?? 15 },
           totalCapacity: f.psUnits,
-          freeGuestVisits: f.freeGuestVisits,
         };
       }
       // podcast / meeting / custom-pay-per-slot — hourly pricing: a member
@@ -374,12 +390,15 @@ const buildProducts = (state: WizardState): ApiProductInput[] => {
         images: imageBlobNames,
         // Mirrors the centre's own status — same reasoning as buildLanes above.
         status: state.status,
-        pricing: { perHour: f.fortnightlyPrice, currency: 'usd' },
+        pricing: { perHour: f.fortnightlyPrice, currency: centreCurrency(state) },
         sessionRules: {
           minHours: 1,
           maxHours: f.maxBookableHours ?? 2,
           maxBookingsPerDay: f.maxBookingsPerDay,
           advanceBookingDays: f.advanceBookingDays,
+          durationMinutes: f.sessionDurationMinutes,
+          maxActiveBookings: f.maxActiveBookings,
+          editCancelCutoffMinutes: f.editCancelCutoffMinutes,
         },
         guestPolicy: {
           additionalGuestPrice: f.guestSessionPrice,
@@ -389,7 +408,6 @@ const buildProducts = (state: WizardState): ApiProductInput[] => {
         totalCapacity: f.totalCapacity,
         concurrentCapacity: f.concurrentCapacity,
         seatingCapacity: f.seatingCapacity,
-        freeGuestVisits: f.freeGuestVisits,
       };
     });
 };
@@ -454,7 +472,15 @@ const buildFacility = (state: WizardState): ApiFacility => ({
   // Not collected by the wizard (no map/coordinate picker) yet.
   latitude: 0,
   longitude: 0,
-  freeSolts: num(state.foundationPool),
+  freeSlots: num(state.freeSlots),
+  // Centre-level Rules / Terms — only written once filled in and reviewed (see wizard save()).
+  ...(state.rulesAndTerms.trim()
+    ? {
+        rulesAndTerms: state.rulesAndTerms.trim(),
+        rulesReviewedAt: state.rulesReviewedAt,
+        rulesReviewedBy: state.rulesReviewedBy,
+      }
+    : {}),
   // Mirror the overall capacity onto the facility doc (matches the seed shape) so
   // Reports/analytics — which read facility.capacity.overallCapacity — reflect it.
   capacity: {
@@ -521,6 +547,13 @@ export function buildCreatePayload(
   // existing docs (matched by code) rather than treating this as a create.
   if (original) {
     facility.id = original.facility?.id;
+    // Admin emptied Rules / Terms on a centre that had them — the edit merges the patch
+    // into the saved doc, so omitting the keys would silently keep the old text.
+    if (!facility.rulesAndTerms && original.facility?.rulesAndTerms) {
+      facility.rulesAndTerms = '';
+      facility.rulesReviewedAt = '';
+      facility.rulesReviewedBy = '';
+    }
     membershipSalesFlow.id = original.membershipSalesFlow?.id;
     lanes.forEach(l => {
       l.id = original.lanes?.find(o => o.code === l.code)?.id;

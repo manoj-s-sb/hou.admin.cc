@@ -6,14 +6,13 @@
 import type { TicketStatus, TicketCategory, TicketPriority, TicketRole } from '../../store/tickets/types';
 
 export const TICKET_STATUSES: TicketStatus[] = ['open', 'noc', 'inprogress', 'verify', 'closed'];
-// Simplified status set surfaced in the filter dropdown and the in-ticket status
-// selector: In Progress → Closed. 'open' is deliberately NOT repeated here — it
-// already has its own summary chip at the top of the list (Open/In Progress/
-// Closed), so offering it a second time in this dropdown under the same name
-// was just two different controls doing the same thing. Legacy 'noc'/'verify'
-// tickets still render via STATUS_META but are no longer offered as manual
-// choices.
-export const SELECTABLE_STATUSES: TicketStatus[] = ['inprogress', 'closed'];
+// Status choices offered in the filter dropdown and the in-ticket status selector:
+// With NOC → In Progress → Closed. 'open' is not listed here — it is the state a ticket
+// has once someone is assigned (and shows in the selector as the ticket's current value),
+// and it has its own summary chip. "With NOC" is both a place a new ticket starts and a
+// choice: any ticket can be sent (back) to the NOC queue. Legacy 'verify' tickets still
+// render via STATUS_META but are not offered as a manual choice.
+export const SELECTABLE_STATUSES: TicketStatus[] = ['noc', 'inprogress', 'closed'];
 export const TICKET_CATEGORIES: TicketCategory[] = ['customer_support', 'maintenance', 'general', 'suggestion'];
 export const TICKET_PRIORITIES: TicketPriority[] = ['high', 'medium', 'low'];
 export const TICKET_ROLES: TicketRole[] = ['noc', 'centre_staff', 'admin', 'others', 'unassigned'];
@@ -36,14 +35,15 @@ export const EQUIPMENT_LIST: string[] = [
   'Polycarbonate Sheet',
 ];
 
-// Allowed next states per current status — must match backend STATUS_TRANSITIONS.
-// noc → inprogress happens ONLY through acknowledge, so it is not listed here.
+// Allowed next states per current status — must match backend STATUS_TRANSITIONS
+// (tickets/domain/constants.py). A ticket in the NOC queue is acknowledged (→ In Progress)
+// or reassigned (→ Open with the new assignee) by the NOC team / admins.
 export const STATUS_TRANSITIONS: Record<TicketStatus, TicketStatus[]> = {
-  open: ['noc', 'closed'],
-  noc: ['verify', 'closed'],
-  inprogress: ['verify', 'closed'],
-  verify: ['noc', 'closed'],
-  closed: [],
+  open: ['noc', 'inprogress', 'closed'],
+  noc: ['open', 'inprogress', 'closed'],
+  inprogress: ['noc', 'open', 'closed'],
+  verify: ['open', 'inprogress', 'closed'],
+  closed: ['open', 'inprogress'],
 };
 
 export const STATUS_META: Record<TicketStatus, { label: string; pill: string; stripe: string }> = {

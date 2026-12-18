@@ -63,6 +63,55 @@ export interface WalletCreditRequest {
   email?: string;
   amount: number;
   reason: string;
+  /** Set when a multi-member credit's TOTAL exceeds the caller's remaining limit. */
+  requestApproval?: boolean;
+}
+
+/** The caller's own credit allowance (POST admin/wallets/credit-limit/get). */
+export interface WalletCreditLimitStatus {
+  unlimited: boolean;
+  limit: number | null;
+  used: number;
+  remaining: number | null;
+}
+
+/** Returned (HTTP 202) instead of WalletCreditResponse when a credit went to approval. */
+export interface WalletCreditPendingResponse {
+  status: 'pending_approval';
+  requestId: string;
+  userId: string;
+  userName: string;
+  amount: number;
+  currency: string;
+  remainingLimit: number;
+}
+
+export type WalletCreditRequestStatus = 'pending' | 'approved' | 'rejected';
+
+/** One over-limit credit request awaiting (or past) a superadmin's decision. */
+export interface WalletCreditRequestRow {
+  id: string;
+  status: WalletCreditRequestStatus;
+  userId: string;
+  userName: string;
+  amount: number;
+  currency: string;
+  reason: string;
+  requestedBy: string;
+  requestedByName: string;
+  requestedByEmail: string;
+  remainingAtRequest?: number;
+  createdAt: string;
+  decidedBy?: string;
+  decidedByName?: string;
+  decidedAt?: string;
+  decisionNote?: string | null;
+  transactionId?: string;
+}
+
+export interface WalletCreditRequestsResponse {
+  requests: WalletCreditRequestRow[];
+  pendingCount: number;
 }
 
 export interface WalletCreditResponse {
@@ -75,6 +124,46 @@ export interface WalletCreditResponse {
   transactionId: string;
   walletCreated: boolean;
   notified: boolean;
+}
+
+/** Export of admin credits (POST admin/wallets/transactions/export). Dates are UTC days, `endDate` inclusive. */
+export interface WalletExportRequest {
+  facilityCode?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface WalletExportRow {
+  transactionId: string;
+  userId: string;
+  userName: string;
+  email: string;
+  subscriptionCode: string;
+  amount: number;
+  currency: string;
+  balanceAfter: number;
+  /** The reason the admin typed. */
+  description: string;
+  /** The admin who gave the credit ("" on an old row that did not record it). */
+  creditedBy: string;
+  status: string;
+  /** ISO-8601 UTC timestamp. */
+  date: string | null;
+}
+
+export interface WalletExportSummary {
+  count: number;
+  /** Per currency — never added across currencies. */
+  byCurrency: { currency: string; count: number; total: number }[];
+  byMember: { userId: string; userName: string; email: string; currency: string; count: number; total: number }[];
+  /** More rows matched than `maxRows`: only the newest `maxRows` are included. */
+  truncated: boolean;
+  maxRows: number;
+}
+
+export interface WalletExportResponse {
+  transactions: WalletExportRow[];
+  summary: WalletExportSummary;
 }
 
 export interface WalletInitialState {

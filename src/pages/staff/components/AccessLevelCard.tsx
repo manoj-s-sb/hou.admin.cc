@@ -6,15 +6,27 @@ interface AccessLevelCardProps {
   level: AccessLevelConfig;
   selected: boolean;
   onSelect: () => void;
+  /** Greyed out and not clickable (e.g. level not allowed for the selected roles). */
+  disabled?: boolean;
+  disabledReason?: string;
 }
 
-const AccessLevelCard: React.FC<AccessLevelCardProps> = ({ level, selected, onSelect }) => {
+const AccessLevelCard: React.FC<AccessLevelCardProps> = ({
+  level,
+  selected,
+  onSelect,
+  disabled = false,
+  disabledReason,
+}) => {
   return (
     <button
+      aria-disabled={disabled}
       aria-pressed={selected}
       className={`flex w-full items-start gap-3 rounded-lg border bg-white p-3 text-left transition ${
         selected ? 'border-[#21295A] ring-2 ring-[#21295A]/15' : 'border-gray-100 hover:border-gray-300'
-      }`}
+      } ${disabled ? 'cursor-not-allowed opacity-50 hover:border-gray-100' : ''}`}
+      disabled={disabled}
+      title={disabled ? disabledReason : undefined}
       type="button"
       onClick={onSelect}
     >

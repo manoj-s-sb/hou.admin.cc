@@ -138,7 +138,7 @@ export const CENTRE_MODULE_GROUPS: { group: string; items: CentreModuleDef[] }[]
       },
       {
         key: 'maintenance',
-        label: 'Maintenance Tasks',
+        label: 'Maintenance / Tasks',
         slug: 'maintenance',
         component: Maintenance,
         scope: ACCESS_SCOPES.maintenance,

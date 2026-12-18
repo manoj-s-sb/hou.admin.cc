@@ -9,6 +9,8 @@ import { AppDispatch } from '../../store/store';
 import { creditWallet } from '../../store/wallet/api';
 import { LoaderSpinner } from '../Loader';
 
+import type { WalletCreditLimitStatus, WalletCreditPendingResponse } from '../../store/wallet/types';
+
 const MAX_CREDIT_AMOUNT = 2500;
 
 export interface WalletMemberOption {
@@ -53,9 +55,20 @@ const CreditWalletModal = ({ isOpen, onClose, onCredited, presetMember, facility
   // idempotency key server-side (unlike the booking flows), so a double-click
   // before `isSubmitting` re-renders could fire two real credits.
   const submitGuardRef = useRef(false);
+  // The caller's own allowance. `unlimited` for a superadmin / anyone with no limit set; null
+  // until loaded (the backend still enforces it either way — this only drives the wording).
+  const [limitStatus, setLimitStatus] = useState<WalletCreditLimitStatus | null>(null);
+
+  const loadLimit = () => {
+    api
+      .post(endpoints.wallets.creditLimit, {})
+      .then(res => setLimitStatus((res.data?.data as WalletCreditLimitStatus) ?? null))
+      .catch(() => setLimitStatus(null));
+  };
 
   useEffect(() => {
     if (isOpen) {
+      loadLimit();
       setSelectedMembers(presetMember ? [presetMember] : []);
       setQuery('');
       setResults([]);
@@ -113,6 +126,10 @@ const CreditWalletModal = ({ isOpen, onClose, onCredited, presetMember, facility
   if (!isOpen) return null;
 
   const parsedAmount = Number(amount);
+  // Same amount to every selected member, so the batch total is what the limit is checked against.
+  const batchTotal = Number.isNaN(parsedAmount) ? 0 : parsedAmount * selectedMembers.length;
+  const overLimit =
+    !!limitStatus && !limitStatus.unlimited && limitStatus.remaining !== null && batchTotal > limitStatus.remaining;
   const canSubmit =
     selectedMembers.length > 0 &&
     amount.trim().length > 0 &&
@@ -130,20 +147,40 @@ const CreditWalletModal = ({ isOpen, onClose, onCredited, presetMember, facility
     // No batch endpoint exists server-side — one call per selected member,
     // same amount + reason each, sequentially (not parallel) so a failure on
     // one member is easy to attribute rather than racing several writes at once.
-    const results: { member: WalletMemberOption; ok: boolean }[] = [];
+    const results: { member: WalletMemberOption; ok: boolean; pending: boolean }[] = [];
     for (const member of selectedMembers) {
       try {
-        await dispatch(creditWallet({ userId: member.userId, amount: parsedAmount, reason: reason.trim() })).unwrap();
-        results.push({ member, ok: true });
+        const data = await dispatch(
+          creditWallet({
+            userId: member.userId,
+            amount: parsedAmount,
+            reason: reason.trim(),
+            // The WHOLE batch is over the limit → every row goes to approval together, rather than
+            // the first few slipping through directly and the rest being refused.
+            ...(overLimit ? { requestApproval: true } : {}),
+          })
+        ).unwrap();
+        // HTTP 202: nothing was credited, the amount went to a superadmin for approval.
+        const pending = (data as WalletCreditPendingResponse | undefined)?.status === 'pending_approval';
+        results.push({ member, ok: true, pending });
       } catch {
-        results.push({ member, ok: false });
+        results.push({ member, ok: false, pending: false });
       }
     }
 
     const succeeded = results.filter(r => r.ok);
     const failed = results.filter(r => !r.ok);
+    const requested = succeeded.filter(r => r.pending);
+    const credited = succeeded.filter(r => !r.pending);
 
-    if (failed.length === 0) {
+    if (failed.length === 0 && requested.length > 0) {
+      toast.success(
+        credited.length === 0
+          ? `Sent for approval: $${parsedAmount.toFixed(2)} for ${requested.length === 1 ? requested[0].member.name || requested[0].member.email : `${requested.length} members`}. Nothing is credited until a superadmin approves.`
+          : `${credited.length} credited, ${requested.length} sent for approval.`,
+        { duration: 8000 }
+      );
+    } else if (failed.length === 0) {
       toast.success(
         selectedMembers.length === 1
           ? `$${parsedAmount.toFixed(2)} credited to ${selectedMembers[0].name || selectedMembers[0].email}.`
@@ -258,6 +295,13 @@ const CreditWalletModal = ({ isOpen, onClose, onCredited, presetMember, facility
             </div>
           )}
 
+          {limitStatus && !limitStatus.unlimited && limitStatus.limit !== null && (
+            <div className="mb-4 rounded-xl border border-[#B3DADA] bg-[#F8FAFA] px-4 py-3 text-[13px] text-[#21295A]">
+              Your wallet credit limit: <b>${limitStatus.limit.toFixed(2)}</b> · used{' '}
+              <b>${limitStatus.used.toFixed(2)}</b> · remaining <b>${(limitStatus.remaining ?? 0).toFixed(2)}</b>
+            </div>
+          )}
+
           <div className="mb-4">
             <label
               className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-gray-500"
@@ -281,6 +325,13 @@ const CreditWalletModal = ({ isOpen, onClose, onCredited, presetMember, facility
             {parsedAmount > MAX_CREDIT_AMOUNT && (
               <p className="mt-1 text-[12px] text-red-500">
                 Capped at ${MAX_CREDIT_AMOUNT.toLocaleString()} per credit.
+              </p>
+            )}
+            {overLimit && (
+              <p className="mt-1 text-[12px] text-amber-600">
+                {selectedMembers.length > 1 ? `$${batchTotal.toFixed(2)} in total` : 'This amount'} is more than your
+                remaining limit (${(limitStatus?.remaining ?? 0).toFixed(2)}). It will be sent to a superadmin for
+                approval — nothing is credited until they approve it.
               </p>
             )}
           </div>
@@ -315,7 +366,7 @@ const CreditWalletModal = ({ isOpen, onClose, onCredited, presetMember, facility
         {isConfirming && (
           <div className="mx-6 mb-5 rounded-xl border border-[#B3DADA] bg-[#F8FAFA] px-4 py-3">
             <p className="text-[14px] font-semibold text-[#21295A]">
-              Credit ${parsedAmount.toFixed(2)} to{' '}
+              {overLimit ? 'Request approval to credit' : 'Credit'} ${parsedAmount.toFixed(2)} to{' '}
               {selectedMembers.length === 1
                 ? selectedMembers[0].name || selectedMembers[0].email
                 : `${selectedMembers.length} members`}
@@ -338,7 +389,9 @@ const CreditWalletModal = ({ isOpen, onClose, onCredited, presetMember, facility
               </ul>
             )}
             <p className="mt-2 text-[12px] text-gray-500">
-              This can&apos;t be undone automatically — double-check before confirming.
+              {overLimit
+                ? 'A superadmin will be notified. The wallet is credited only if they approve.'
+                : "This can't be undone automatically — double-check before confirming."}
             </p>
           </div>
         )}
@@ -352,10 +405,16 @@ const CreditWalletModal = ({ isOpen, onClose, onCredited, presetMember, facility
             {isSubmitting ? (
               <>
                 <LoaderSpinner className="text-white" size="sm" />
-                Crediting...
+                {overLimit ? 'Sending...' : 'Crediting...'}
               </>
             ) : isConfirming ? (
-              'Confirm Credit'
+              overLimit ? (
+                'Confirm Request'
+              ) : (
+                'Confirm Credit'
+              )
+            ) : overLimit ? (
+              'Request Approval'
             ) : (
               'Credit Wallet'
             )}
