@@ -58,6 +58,7 @@ const LIGHT_FREQS: { key: string; label: string; freqN: number; freqUnit: FreqUn
 ];
 
 const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const WEEKDAY_FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 const lightFreqKeyOf = (t?: TaskTemplate | null): string =>
   LIGHT_FREQS.find(f => t && f.freqN === t.freqN && f.freqUnit === t.freqUnit)?.key ?? 'weekly';
@@ -104,9 +105,8 @@ const TemplateModal: React.FC<Props> = ({ template, facilityCode, centreName, on
   const light = workCategory ? isLightCategory(workCategory) : false;
   const [lightFreq, setLightFreq] = useState<string>(lightFreqKeyOf(template));
   const [dueStyle, setDueStyle] = useState<DueStyle>(template?.dueStyle ?? 'fixed');
-  // Weekly / every-2-weeks tasks run on one weekday (Monday by default for new tasks).
-  const [weekday, setWeekday] = useState<number | null>(template ? (template.weekday ?? null) : 0);
-  const [dayOfMonth, setDayOfMonth] = useState<string>(template?.dayOfMonth ? String(template.dayOfMonth) : '');
+  // Weekly / every-2-weeks tasks may run on one weekday; none selected = each centre picks its own start date.
+  const [weekday, setWeekday] = useState<number | null>(template?.weekday ?? null);
   const [onceDate, setOnceDate] = useState<string>(template?.onceDate ?? '');
 
   // Which centres get the task. Inside a centre it is fixed to that centre (server enforces too).
@@ -268,6 +268,20 @@ const TemplateModal: React.FC<Props> = ({ template, facilityCode, centreName, on
   const handleSave = async () => {
     setTried(true);
     if (!workCategory || hasErrors || anyUploading) return;
+    // Moving a weekly task to another weekday shifts its future occurrences at EVERY centre: confirm first.
+    if (
+      editing &&
+      light &&
+      (lightFreq === 'weekly' || lightFreq === 'biweekly') &&
+      template?.weekday !== null &&
+      template?.weekday !== undefined &&
+      weekday !== null &&
+      weekday !== template.weekday &&
+      !window.confirm(
+        `Change the day from ${WEEKDAY_FULL[template.weekday]} to ${WEEKDAY_FULL[weekday]}?\n\nThis moves all future occurrences at every centre to ${WEEKDAY_FULL[weekday]}. Done, overdue and hand-rescheduled ones stay as they are.`
+      )
+    )
+      return;
     setSaving(true);
     // Send imageUrl/videoUrl on a fresh upload (new value), OR as an explicit
     // null when the admin clicked Remove (the backend only treats a key it
@@ -331,8 +345,8 @@ const TemplateModal: React.FC<Props> = ({ template, facilityCode, centreName, on
       // Weekday / day of month / one-time date only exist for General / Memberships & Sales and only
       // for the frequencies they fit (null clears a value that no longer fits).
       weekday: light && canAnyDay(effFreqN, effFreqUnit) ? weekday : null,
-      dayOfMonth:
-        light && (effFreqUnit === 'month' || effFreqUnit === 'year') && dayOfMonth ? Number(dayOfMonth) : null,
+      // Monthly and longer tasks start the day a centre schedules them, so no day is stored (null clears old ones).
+      dayOfMonth: null,
       onceDate: light && effFreqUnit === 'once' && onceDate ? onceDate : null,
       // Inside a centre the server forces centres=[this centre]; sending the code is what puts it in that mode.
       ...(centreOnly
@@ -442,23 +456,6 @@ const TemplateModal: React.FC<Props> = ({ template, facilityCode, centreName, on
                   <p className="mt-1 text-[11px] text-red-500">{errors.description}</p>
                 )}
               </div>
-
-              {light && (
-                <div>
-                  <span className={labelCls}>Priority</span>
-                  <select
-                    className={inputCls}
-                    value={priority}
-                    onChange={e => setPriority(e.target.value as TemplatePriority)}
-                  >
-                    {PRIORITIES.map(p => (
-                      <option key={p.value} value={p.value}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
 
               {!light && (
                 <>
@@ -583,17 +580,33 @@ const TemplateModal: React.FC<Props> = ({ template, facilityCode, centreName, on
               )}
 
               {light ? (
-                <div>
-                  <span className={labelCls}>Frequency</span>
-                  <select className={inputCls} value={lightFreq} onChange={e => setLightFreq(e.target.value)}>
-                    {LIGHT_FREQS.map(f => (
-                      <option key={f.key} value={f.key}>
-                        {f.label}
-                      </option>
-                    ))}
-                  </select>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <span className={labelCls}>Priority</span>
+                    <select
+                      className={inputCls}
+                      value={priority}
+                      onChange={e => setPriority(e.target.value as TemplatePriority)}
+                    >
+                      {PRIORITIES.map(p => (
+                        <option key={p.value} value={p.value}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <span className={labelCls}>Frequency</span>
+                    <select className={inputCls} value={lightFreq} onChange={e => setLightFreq(e.target.value)}>
+                      {LIGHT_FREQS.map(f => (
+                        <option key={f.key} value={f.key}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   {lightFreq === 'once' && (
-                    <p className="mt-1 text-[11px] text-gray-400">
+                    <p className="col-span-2 -mt-2 text-[11px] text-gray-400">
                       Happens once. It stays open until someone completes it.
                     </p>
                   )}
@@ -635,7 +648,7 @@ const TemplateModal: React.FC<Props> = ({ template, facilityCode, centreName, on
 
               {light && (lightFreq === 'weekly' || lightFreq === 'biweekly') && (
                 <div>
-                  <span className={labelCls}>Day of the week</span>
+                  <span className={labelCls}>Day of the week (optional)</span>
                   <div className="flex flex-wrap gap-1.5">
                     {WEEKDAY_LABELS.map((w, i) => (
                       <button
@@ -646,40 +659,21 @@ const TemplateModal: React.FC<Props> = ({ template, facilityCode, centreName, on
                             : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
                         }`}
                         type="button"
-                        onClick={() => setWeekday(i)}
+                        onClick={() => setWeekday(weekday === i ? null : i)}
                       >
                         {w}
                       </button>
                     ))}
                   </div>
                   <p className="mt-1 text-[11px] text-gray-400">
-                    Centres start on the next {weekday !== null ? WEEKDAY_LABELS[weekday] : 'chosen day'} when they
-                    schedule it
-                    {lightFreq === 'biweekly' ? ', then every 2 weeks from their own start.' : '.'}
+                    {weekday !== null
+                      ? `Centres start on the next ${WEEKDAY_LABELS[weekday]} (today, if it is ${WEEKDAY_LABELS[weekday]}) when they schedule it${
+                          lightFreq === 'biweekly' ? ', then every 2 weeks from their own start.' : '.'
+                        }`
+                      : 'No fixed day — each centre picks its own start date. Click a day again to unselect it.'}
                   </p>
                 </div>
               )}
-
-              {light &&
-                (lightFreq === 'monthly' ||
-                  lightFreq === 'quarterly' ||
-                  lightFreq === 'halfyearly' ||
-                  lightFreq === 'yearly') && (
-                  <div>
-                    <span className={labelCls}>Day of the month (optional)</span>
-                    <select className={inputCls} value={dayOfMonth} onChange={e => setDayOfMonth(e.target.value)}>
-                      <option value="">Centre picks the date</option>
-                      {Array.from({ length: 31 }, (_, i) => i + 1).map(n => (
-                        <option key={n} value={n}>
-                          {n}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="mt-1 text-[11px] text-gray-400">
-                      A suggestion for the centre&apos;s start date. Months without that day use their last day.
-                    </p>
-                  </div>
-                )}
 
               {light && lightFreq === 'once' && (
                 <div>
@@ -743,40 +737,45 @@ const TemplateModal: React.FC<Props> = ({ template, facilityCode, centreName, on
                 <div>
                   <div className="mb-1.5">
                     <span className="text-[13px] font-bold text-[#21295A]">Checklist</span>{' '}
-                    <span className="text-[11px] text-gray-400">
-                      (optional — a guide only, nothing gets ticked; each item can have an image)
-                    </span>
+                    <span className="text-[11px] text-gray-400">(optional — a guide only, nothing gets ticked)</span>
                   </div>
-                  <div className="space-y-2">
-                    {stepRows.map((c, i) => {
-                      const preview = c.previewUrl || (!c.imageRemoved ? c.keepImageUrl : null);
-                      return (
-                        <div key={i} className="rounded-lg border border-gray-100 bg-gray-50 p-2">
-                          <div className="flex items-center gap-2">
-                            <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[#21295A] text-[11px] font-bold text-white">
-                              {i + 1}
-                            </span>
+                  {stepRows.length === 0 ? (
+                    <p className="rounded-lg border border-dashed border-gray-200 px-3 py-4 text-center text-[12px] text-gray-400">
+                      No checklist items yet — add a short guide for staff.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {stepRows.map((c, i) => {
+                        const preview = c.previewUrl || (!c.imageRemoved ? c.keepImageUrl : null);
+                        return (
+                          <div key={i} className="rounded-xl border border-gray-100 bg-gray-50 p-3">
+                            <div className="mb-2 flex items-center justify-between">
+                              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#21295A] text-[11px] font-bold text-white">
+                                {i + 1}
+                              </span>
+                              <button
+                                className="text-[11px] font-semibold text-red-400 hover:text-red-600"
+                                type="button"
+                                onClick={() => removeStep(i)}
+                              >
+                                Remove
+                              </button>
+                            </div>
+                            <span className={labelCls}>Item Title</span>
                             <input
                               className={inputCls}
                               placeholder="Checklist item"
                               value={c.title}
                               onChange={e => patchStep(i, { title: e.target.value })}
                             />
-                            <button
-                              aria-label="Remove item"
-                              className="text-[16px] text-red-400 hover:text-red-600"
-                              type="button"
-                              onClick={() => removeStep(i)}
-                            >
-                              ×
-                            </button>
-                          </div>
-                          <div className="mt-1.5 pl-8">
+                            <span className={`${labelCls} mt-2`}>
+                              Image <span className="font-normal normal-case text-gray-400">(optional)</span>
+                            </span>
                             {preview ? (
                               <div className="flex items-center gap-3">
                                 <img
                                   alt={`Checklist item ${i + 1}`}
-                                  className="h-14 w-14 rounded-lg border border-gray-200 object-cover"
+                                  className="h-16 w-16 rounded-lg border border-gray-200 object-cover"
                                   src={preview}
                                 />
                                 <label className="cursor-pointer text-[11.5px] font-semibold text-indigo-600 hover:text-indigo-700">
@@ -799,8 +798,8 @@ const TemplateModal: React.FC<Props> = ({ template, facilityCode, centreName, on
                                 </button>
                               </div>
                             ) : (
-                              <label className="inline-flex cursor-pointer items-center rounded-lg border border-dashed border-gray-300 bg-white px-3 py-1.5 text-[11.5px] font-semibold text-gray-500 hover:border-indigo-300 hover:text-indigo-600">
-                                {c.uploading ? 'Uploading…' : '+ Add image'}
+                              <label className="flex cursor-pointer items-center justify-center rounded-lg border border-dashed border-gray-300 bg-white px-3 py-2.5 text-[12px] font-semibold text-gray-500 hover:border-indigo-300 hover:text-indigo-600">
+                                {c.uploading ? 'Uploading…' : 'Upload Image'}
                                 <input
                                   accept="image/*"
                                   className="hidden"
@@ -811,16 +810,16 @@ const TemplateModal: React.FC<Props> = ({ template, facilityCode, centreName, on
                               </label>
                             )}
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                        );
+                      })}
+                    </div>
+                  )}
                   <button
-                    className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-indigo-200 bg-indigo-50 px-2.5 py-2 text-[12px] font-semibold text-indigo-600 transition hover:bg-indigo-100"
+                    className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-indigo-200 bg-indigo-50 px-2.5 py-2 text-[12px] font-semibold text-indigo-600 transition hover:bg-indigo-100"
                     type="button"
                     onClick={addStep}
                   >
-                    Add item
+                    Add Item
                   </button>
                 </div>
               )}

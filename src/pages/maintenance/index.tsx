@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { Calendar } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { useDispatch, useSelector } from 'react-redux';
 import { useParams } from 'react-router-dom';
@@ -732,7 +733,7 @@ const Maintenance: React.FC = () => {
               else input.click();
             }}
           >
-            📅{' '}
+            <Calendar aria-hidden="true" className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
             {isCustomDay
               ? new Date(`${scheduleDay}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
               : 'Pick Date'}
@@ -804,7 +805,7 @@ const Maintenance: React.FC = () => {
           <p className="mt-0.5 text-[13px] text-gray-500">
             {isCentre
               ? 'General, Memberships & Sales and Machines & Lanes tasks — schedule them for this centre, mark them done, and flag issues.'
-              : 'Task library — define a task once and send it to all centres or the ones you choose.'}
+              : 'Global task library — define a task once and send it to all centres or the ones you choose.'}
           </p>
         </div>
         {isCentre && (
@@ -822,7 +823,7 @@ const Maintenance: React.FC = () => {
                 setScheduleView(v => (v === 'calendar' ? 'list' : 'calendar'));
               }}
             >
-              📅 Calendar
+              <Calendar aria-hidden="true" className="mr-1 inline h-3.5 w-3.5 align-[-2px]" /> Calendar
             </button>
             <button
               className="flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-[12px] font-semibold text-gray-600 transition hover:bg-gray-50"

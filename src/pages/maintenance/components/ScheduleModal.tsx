@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 
+import { Calendar } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { useDispatch } from 'react-redux';
 
+import { useCentreNav } from '../../../contexts/CentreNavContext';
 import { getCentreDetails } from '../../../store/centres/api';
 import { rescheduleNextTask, scheduleTask, unscheduleTask } from '../../../store/maintenance/api';
 import { AppDispatch } from '../../../store/store';
@@ -20,6 +22,7 @@ import {
   nextOccurrence,
   priorityMeta,
   taskTypeMeta,
+  todayInTz,
 } from '../constants';
 
 import type { TaskSchedule, TaskTemplate, TemplateEnrich } from '../../../store/maintenance/types';
@@ -39,20 +42,6 @@ interface Props {
 const todayStr = () => new Date().toISOString().split('T')[0];
 
 const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-
-/** Suggested start for a monthly+ task: its day of the month this month, else next month (month-end clamped). */
-const defaultMonthlyStart = (day: number): string => {
-  const now = new Date();
-  const pick = (offset: number) => {
-    const y = now.getFullYear();
-    const m = now.getMonth() + offset;
-    const last = new Date(y, m + 1, 0).getDate();
-    const d = new Date(y, m, Math.min(day, last));
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  };
-  const thisMonth = pick(0);
-  return thisMonth >= todayStr() ? thisMonth : pick(1);
-};
 
 const ScheduleModal: React.FC<Props> = ({ template, facilityCode, defaultLane, existing, onClose, onScheduled }) => {
   const dispatch = useDispatch<AppDispatch>();
@@ -79,15 +68,26 @@ const ScheduleModal: React.FC<Props> = ({ template, facilityCode, defaultLane, e
         template.weekday !== null &&
         template.weekday !== undefined &&
         (template.freqN === 1 || template.freqN === 2)) ||
+      template.freqUnit === 'month' ||
+      template.freqUnit === 'year' ||
       (template.freqUnit === 'once' && Boolean(template.onceDate)));
+  // The exact date the first task will land on (the server uses the centre's own day, as here).
+  const { activeCentre } = useCentreNav();
+  const centreToday = todayInTz(activeCentre && activeCentre.code === facilityCode ? activeCentre.timezone : '');
+  const firstDate = ((): string => {
+    if (template.freqUnit === 'once') return template.onceDate ?? centreToday;
+    if (template.freqUnit === 'week' && template.weekday !== null && template.weekday !== undefined) {
+      const todayWd = (new Date(`${centreToday}T00:00:00`).getDay() + 6) % 7; // Monday = 0
+      return addDaysISO(centreToday, (template.weekday - todayWd + 7) % 7);
+    }
+    return centreToday;
+  })();
   const [scheduledDate, setScheduledDate] = useState<string>(
     existing
       ? existing.status === 'done'
         ? existing.nextDueDate || existing.scheduledDate
         : existing.scheduledDate
-      : light && template.dayOfMonth
-        ? defaultMonthlyStart(template.dayOfMonth)
-        : todayStr()
+      : todayStr()
   );
   const [saving, setSaving] = useState(false);
 
@@ -243,13 +243,20 @@ const ScheduleModal: React.FC<Props> = ({ template, facilityCode, defaultLane, e
 
           {autoStart && (
             <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 px-3 py-2 text-[12px] text-emerald-700">
-              {template.freqUnit === 'day' && 'Starts today and repeats every day.'}
-              {template.freqUnit === 'week' &&
-                `Starts on the next ${WEEKDAY_NAMES[template.weekday ?? 0]} (today, if it is ${WEEKDAY_NAMES[template.weekday ?? 0]}) and repeats ${
-                  template.freqN === 2 ? 'every 2 weeks from then' : 'every week'
-                }.`}
-              {template.freqUnit === 'once' &&
-                `One-time task on ${fmtDayDate(template.onceDate ?? '')}. It stays open until someone completes it.`}
+              <div>
+                First task: <span className="font-semibold">{fmtDayDate(firstDate)}</span>
+                {template.freqUnit === 'day' && ', then every day.'}
+                {template.freqUnit === 'week' &&
+                  `, then ${template.freqN === 2 ? 'every 2 weeks' : 'every'} ${WEEKDAY_NAMES[template.weekday ?? 0]}.`}
+                {(template.freqUnit === 'month' || template.freqUnit === 'year') &&
+                  `, then ${freqLabel(template.freqN, template.freqUnit).toLowerCase()} on the same day.`}
+                {template.freqUnit === 'once' && '. It stays open until someone completes it.'}
+              </div>
+              {template.freqUnit === 'week' && firstDate !== centreToday && (
+                <div className="mt-0.5 text-emerald-600/80">
+                  Nothing is due before then. It shows as Upcoming until {fmtDayDate(firstDate)}.
+                </div>
+              )}
             </div>
           )}
 
@@ -297,7 +304,14 @@ const ScheduleModal: React.FC<Props> = ({ template, facilityCode, defaultLane, e
             type="button"
             onClick={handleSave}
           >
-            {saving ? 'Saving…' : isReschedule ? '📅 Confirm Reschedule' : '📅 Confirm Schedule'}
+            {saving ? (
+              'Saving…'
+            ) : (
+              <>
+                <Calendar aria-hidden="true" className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
+                {isReschedule ? 'Confirm Reschedule' : autoStart ? 'Start this task' : 'Confirm Schedule'}
+              </>
+            )}
           </button>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 import type { TemplateStep } from '../../../store/maintenance/types';
 
@@ -12,6 +12,14 @@ interface Props {
 /** Read-only step-by-step guide + optional explainer video for a template. */
 const StepsModal: React.FC<Props> = ({ title, steps, videoUrl, onClose }) => {
   const ordered = [...steps].sort((a, b) => a.order - b.order);
+  // A clicked step image opens full-size in this page (not a new tab), closed by the X.
+  const [zoomUrl, setZoomUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!zoomUrl) return undefined;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setZoomUrl(null);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [zoomUrl]);
   return (
     <div
       aria-modal="true"
@@ -57,13 +65,18 @@ const StepsModal: React.FC<Props> = ({ title, steps, videoUrl, onClose }) => {
                   </p>
                 </div>
                 {step.imageUrl && (
-                  <a className="mt-2.5 block pl-10" href={step.imageUrl} rel="noreferrer" target="_blank">
+                  <button
+                    className="mt-2.5 block pl-10 text-left"
+                    title="Click to enlarge"
+                    type="button"
+                    onClick={() => setZoomUrl(step.imageUrl)}
+                  >
                     <img
                       alt={`Step ${i + 1}`}
-                      className="max-h-56 w-auto rounded-lg border border-gray-200 object-cover hover:opacity-90"
-                      src={step.imageUrl}
+                      className="max-h-56 w-auto cursor-zoom-in rounded-lg border border-gray-200 object-cover hover:opacity-90"
+                      src={step.imageUrl ?? undefined}
                     />
-                  </a>
+                  </button>
                 )}
                 {step.videoUrl && (
                   <div className="mt-2.5 pl-10">
@@ -87,6 +100,34 @@ const StepsModal: React.FC<Props> = ({ title, steps, videoUrl, onClose }) => {
           </button>
         </div>
       </div>
+      {zoomUrl && (
+        <div
+          aria-modal="true"
+          className="fixed inset-0 z-[700] flex items-center justify-center bg-black/85 p-6"
+          role="dialog"
+        >
+          {/* Click anywhere outside the picture to close; Escape works too. */}
+          <button
+            aria-label="Close image"
+            className="absolute inset-0 h-full w-full cursor-default"
+            type="button"
+            onClick={() => setZoomUrl(null)}
+          />
+          <button
+            aria-label="Close image"
+            className="absolute right-5 top-5 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-[20px] font-bold text-white transition hover:bg-white/30"
+            type="button"
+            onClick={() => setZoomUrl(null)}
+          >
+            ×
+          </button>
+          <img
+            alt="Step"
+            className="relative max-h-[90vh] max-w-[90vw] rounded-lg object-contain shadow-2xl"
+            src={zoomUrl}
+          />
+        </div>
+      )}
     </div>
   );
 };

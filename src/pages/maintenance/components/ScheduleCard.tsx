@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 
+import { Calendar } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { useDispatch } from 'react-redux';
 
@@ -422,11 +423,13 @@ const ScheduleCard: React.FC<Props> = ({
             type="button"
             onClick={() => onReschedule(schedule)}
           >
-            📅 {fmtShort(isDone ? schedule.nextDueDate || schedule.scheduledDate : schedule.scheduledDate)}
+            <Calendar aria-hidden="true" className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{' '}
+            {fmtShort(isDone ? schedule.nextDueDate || schedule.scheduledDate : schedule.scheduledDate)}
           </button>
         ) : (
           <span className="flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 px-3 py-2 text-[12px] font-semibold text-emerald-600">
-            📅 {fmtShort(schedule.nextDueDate || schedule.scheduledDate)}
+            <Calendar aria-hidden="true" className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{' '}
+            {fmtShort(schedule.nextDueDate || schedule.scheduledDate)}
           </span>
         )}
         {isCleared ? null : canManage && schedule.seriesId && onEndSeries ? (

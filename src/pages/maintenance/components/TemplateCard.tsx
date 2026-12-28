@@ -1,5 +1,7 @@
 import React from 'react';
 
+import { Calendar } from 'lucide-react';
+
 import {
   WORK_CATEGORIES,
   categoryOf,
@@ -38,6 +40,14 @@ const TemplateCard: React.FC<Props> = ({
   const equipmentText = template.equipmentCustom || template.equipment || 'General';
   const category = categoryOf(template);
   const light = isLightCategory(category);
+  // "Fri · any day" / "Fri" / "Any day": which weekday and due rule a weekly General / Sales task uses.
+  const weekly = light && template.freqUnit === 'week' && (template.freqN === 1 || template.freqN === 2);
+  const dayName =
+    weekly && template.weekday !== null && template.weekday !== undefined
+      ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][template.weekday]
+      : null;
+  const anyDay = weekly && template.dueStyle === 'anyday';
+  const dayTag = dayName ? (anyDay ? `${dayName} · any day` : dayName) : anyDay ? 'Any day' : null;
   const centreList = Array.isArray(template.centres) ? template.centres : null;
   const centreBadge = centreList
     ? centreList.length === 1
@@ -98,6 +108,11 @@ const TemplateCard: React.FC<Props> = ({
         <span className={`rounded px-1.5 py-0.5 font-semibold ${freqBadgeCls(template.freqN, template.freqUnit)}`}>
           {freqLabel(template.freqN, template.freqUnit)}
         </span>
+        {dayTag && (
+          <span className="rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 font-semibold text-gray-600">
+            {dayTag}
+          </span>
+        )}
         <span className={`rounded px-1.5 py-0.5 font-semibold ${prio.pill}`}>{prio.label}</span>
         <span className="text-gray-400">
           {template.steps.length} {light ? 'checklist item' : 'step'}
@@ -124,7 +139,7 @@ const TemplateCard: React.FC<Props> = ({
               type="button"
               onClick={() => onSchedule(template)}
             >
-              📅 Schedule
+              <Calendar aria-hidden="true" className="mr-1 inline h-3.5 w-3.5 align-[-2px]" /> Schedule
             </button>
           ) : null
         ) : (

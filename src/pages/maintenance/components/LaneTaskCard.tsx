@@ -1,5 +1,7 @@
 import React from 'react';
 
+import { Calendar } from 'lucide-react';
+
 import { freqBadgeCls, freqLabel, taskTypeMeta } from '../constants';
 
 import type { TaskSchedule, TaskTemplate } from '../../../store/maintenance/types';
@@ -94,7 +96,7 @@ const LaneTaskCard: React.FC<Props> = ({
           </button>
           {!scheduled ? (
             <span className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-700">
-              📅 Not scheduled
+              <Calendar aria-hidden="true" className="mr-1 inline h-3.5 w-3.5 align-[-2px]" /> Not scheduled
             </span>
           ) : isDone ? (
             <span className="rounded-lg border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10.5px] font-semibold text-teal-700">
@@ -125,7 +127,7 @@ const LaneTaskCard: React.FC<Props> = ({
               type="button"
               onClick={() => onSchedule(template)}
             >
-              📅 Schedule
+              <Calendar aria-hidden="true" className="mr-1 inline h-3.5 w-3.5 align-[-2px]" /> Schedule
             </button>
           )
         )}
