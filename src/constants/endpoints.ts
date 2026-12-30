@@ -213,6 +213,9 @@ const endpoints = {
   // period, startDate, endDate) are passed as query params; the `tab` selects the
   // response shape (overview | membership | utilisation | sessions | capacity).
   reports: `${API_PREFIX}/admin/reports`,
+  // Centre Overview — ONE read-only POST { facilityCode, date?, sections? } returning one
+  // independent section per Overview card ({status: ok | error | forbidden}).
+  centreOverview: `${API_PREFIX}/admin/centre-overview`,
   wallets: {
     // POST — every filter optional; {} returns the newest page across all members.
     transactionsList: `${API_PREFIX}/admin/wallets/transactions/list`,

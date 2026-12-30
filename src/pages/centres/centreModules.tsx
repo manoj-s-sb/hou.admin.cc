@@ -12,6 +12,7 @@ import WaitlistLeads from '../waitlist';
 import WalletTransactions from '../wallet';
 
 import Facilities from './facilities';
+import Overview from './overview';
 import PlansPricing from './plans';
 
 import type { CentreModuleKey } from '../../contexts/CentreNavContext';
@@ -54,6 +55,22 @@ export const CENTRE_MODULE_GROUPS: { group: string; items: CentreModuleDef[] }[]
     // Ordered to match the approved centre-inside sidebar mockup.
     group: 'Operations',
     items: [
+      {
+        // The centre's landing page (first module the user can read — see firstModuleFor()).
+        key: 'overview',
+        label: 'Overview',
+        slug: 'overview',
+        component: Overview,
+        scope: ACCESS_SCOPES.overview,
+        icon: I(
+          <>
+            <rect height="7" rx="1" width="7" x="3" y="3" />
+            <rect height="7" rx="1" width="7" x="14" y="3" />
+            <rect height="7" rx="1" width="7" x="3" y="14" />
+            <rect height="7" rx="1" width="7" x="14" y="14" />
+          </>
+        ),
+      },
       {
         key: 'members',
         label: 'Members',

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useDispatch, useSelector } from 'react-redux';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 
 import { isGlobalScope } from '../../rbac';
 import { getCentres } from '../../store/centres/api';
@@ -66,8 +66,20 @@ const Tailgate = () => {
   // same as every other list page) — the rest (dates/type/status/door) only
   // move from draft to applied when Apply is clicked, matching Members/
   // Induction/Tours instead of this page's previous fully-live behavior.
-  const [filters, setFilters] = useState<TailgateFilters>(DEFAULT_FILTERS);
-  const [draftFilters, setDraftFilters] = useState<TailgateFilters>(DEFAULT_FILTERS);
+  // Opened from a link (e.g. the centre Overview's "tailgates to review") — `?type=Tailgate&status=pending`
+  // pre-applies those two filters. Read once on mount; anything else is ignored.
+  const [searchParams] = useSearchParams();
+  const [initialFilters] = useState<TailgateFilters>(() => {
+    const status = searchParams.get('status');
+    const type = searchParams.get('type');
+    return {
+      ...DEFAULT_FILTERS,
+      status: status && ['pending', 'reviewed', 'violation'].includes(status) ? status : '',
+      type: type && ['Entry', 'Tailgate'].includes(type) ? type : '',
+    };
+  });
+  const [filters, setFilters] = useState<TailgateFilters>(initialFilters);
+  const [draftFilters, setDraftFilters] = useState<TailgateFilters>(initialFilters);
   const [videoLog, setVideoLog] = useState<TailgateLog | null>(null);
   const [reviewLog, setReviewLog] = useState<TailgateLog | null>(null);
   const [viewLog, setViewLog] = useState<TailgateLog | null>(null);
