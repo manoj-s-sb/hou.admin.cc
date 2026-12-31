@@ -102,7 +102,8 @@ export interface CreateBookingRequest {
   firstName: string;
   lastName?: string;
   email: string;
-  dateOfBirth: string; // YYYY-MM-DD
+  /** YYYY-MM-DD. Required for a new person; omit for an existing member (their profile is used). */
+  dateOfBirth?: string;
   notes?: string;
 }
 

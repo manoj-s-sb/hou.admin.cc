@@ -50,6 +50,24 @@ export const MODULES = {
 // Access scopes per route. A route is accessible if the user has the
 // required action on ANY of the modules listed here.
 export const ACCESS_SCOPES = {
+  // The centre Overview page is a read-only summary built from several modules' data, so it opens for
+  // anyone who can read at least one of them; each card (and the backend, per section) then
+  // narrows to the modules the user can really read.
+  overview: [
+    MODULES.MEMBERS,
+    MODULES.SLOT_BOOKING,
+    MODULES.TOUR,
+    MODULES.INDUCTION,
+    MODULES.MAINTENANCE,
+    MODULES.MAINTENANCE_CENTRE,
+    MODULES.MAINTENANCE_ALLCENTRES,
+    MODULES.TAILGATE,
+    MODULES.TAILGATE_CENTRE,
+    MODULES.TAILGATE_ALLCENTRES,
+    MODULES.TICKETS,
+    MODULES.TICKETS_CENTRE,
+    MODULES.TICKETS_ALLCENTRES,
+  ],
   members: [MODULES.MEMBERS],
   walletTransactions: [MODULES.WALLET_TRANSACTIONS],
   slots: [MODULES.SLOT_BOOKING],

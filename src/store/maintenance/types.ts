@@ -7,10 +7,15 @@
  */
 
 export type TaskType = 'mech' | 'elec' | 'other';
-export type FreqUnit = 'day' | 'week' | 'month' | 'year';
+export type FreqUnit = 'once' | 'day' | 'week' | 'month' | 'year';
+/** The three task categories. A missing value on old data means machines_lanes. */
+export type WorkCategory = 'machines_lanes' | 'general' | 'membership_sales';
+/** 'fixed' = a set day; 'anyday' = a window (7 / 14 days) — weekly types only. */
+export type DueStyle = 'fixed' | 'anyday';
 export type TemplatePriority = 'low' | 'medium' | 'high';
 export type TemplateStatus = 'active' | 'archived';
-export type ScheduleStatus = 'pending' | 'done' | 'overdue';
+export type ScheduleStatus = 'pending' | 'done' | 'overdue' | 'cleared';
+export type CompletionTiming = 'early' | 'ontime' | 'late';
 export type ScheduleView = 'today' | 'week' | 'overdue';
 
 export interface TemplateStep {
@@ -42,6 +47,18 @@ export interface TaskTemplate {
   // when this task is scheduled -- a suggestion only, never enforced. The
   // task stays schedulable on any lane (or facility-wide) regardless.
   defaultLane: number | null;
+  // Category / reach / due rule. All optional: old tasks have none of them
+  // (= Machines & Lanes, all centres, fixed day).
+  workCategory?: WorkCategory;
+  centres?: 'all' | string[];
+  createdFacility?: string | null;
+  dueStyle?: DueStyle;
+  /** General / Sales only: 0 = Monday … 6 = Sunday (weekly / every 2 weeks). */
+  weekday?: number | null;
+  /** General / Sales only: default day of the month (monthly and longer). */
+  dayOfMonth?: number | null;
+  /** General / Sales only: the date of a one-time task. */
+  onceDate?: string | null;
   createdAt: string;
   createdBy: string;
   createdByName: string;
@@ -67,6 +84,13 @@ export interface TemplateEnrich {
   status: TemplateStatus;
   videoUrl: string | null;
   defaultLane: number | null;
+  workCategory?: WorkCategory;
+  centres?: 'all' | string[];
+  createdFacility?: string | null;
+  dueStyle?: DueStyle;
+  weekday?: number | null;
+  dayOfMonth?: number | null;
+  onceDate?: string | null;
 }
 
 export interface ScheduleAttachment {
@@ -94,8 +118,19 @@ export interface TaskSchedule {
   laneNo: number | null;
   status: ScheduleStatus; // backend-derived (pending | done | overdue)
   scheduledDate: string;
+  // End of the "any day" window (weekly / every-2-weeks only); absent = due on scheduledDate.
+  dueEnd?: string | null;
   nextDueDate: string | null;
   lastCompletedAt: string | null;
+  completedBy?: { id: string; name: string } | null;
+  completedByName?: string | null;
+  completionTiming?: CompletionTiming | null;
+  clearedBy?: string | null;
+  clearedAt?: string | null;
+  clearedByScheduleId?: string | null;
+  undoneByName?: string | null;
+  undoneAt?: string | null;
+  seriesEnded?: boolean;
   actionTaken: string | null;
   attachments: ScheduleAttachment[];
   // Absent on a schedule created before this field existed — always treat
@@ -138,6 +173,14 @@ export interface CreateTemplatePayload {
   priority: TemplatePriority;
   videoUrl?: string | null;
   defaultLane?: number | null;
+  workCategory?: WorkCategory;
+  centres?: 'all' | string[];
+  dueStyle?: DueStyle;
+  weekday?: number | null;
+  dayOfMonth?: number | null;
+  onceDate?: string | null;
+  /** Centre context — makes the task centre-only (the server forces centres=[code]). */
+  facilityCode?: string;
 }
 
 export interface UpdateTemplatePayload extends Partial<CreateTemplatePayload> {
@@ -148,13 +191,17 @@ export interface UpdateTemplatePayload extends Partial<CreateTemplatePayload> {
 export interface ListTemplatesPayload {
   status?: TemplateStatus;
   freqUnit?: FreqUnit;
+  workCategory?: WorkCategory;
+  /** Centre context — only tasks visible to this centre are returned. */
+  facilityCode?: string;
 }
 
 export interface ScheduleTaskPayload {
   templateId: string;
   facilityCode: string;
   laneNo?: number | null;
-  scheduledDate: string; // YYYY-MM-DD
+  /** Omitted for General / Sales tasks that start on their own (daily, weekly with a weekday, one-time with a date). */
+  scheduledDate?: string; // YYYY-MM-DD
 }
 
 export interface ListSchedulesPayload {

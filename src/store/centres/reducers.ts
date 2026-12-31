@@ -157,7 +157,16 @@ const centresSlice = createSlice({
     builder.addCase(updateLeadStatus.fulfilled, (state, action) => {
       const updated = action.payload;
       const idx = state.leads.findIndex(e => e.id === updated.id);
-      if (idx !== -1) state.leads[idx] = updated;
+      if (idx !== -1) {
+        // Keep what the list already knew (name, phone, plan…): an update response may carry a
+        // thinner `details`, and replacing the row outright turned the member into "Unknown".
+        const prev = state.leads[idx];
+        const details = { ...(prev.details ?? {}) } as Record<string, unknown>;
+        Object.entries(updated.details ?? {}).forEach(([k, v]) => {
+          if (v !== null && v !== undefined && v !== '') details[k] = v;
+        });
+        state.leads[idx] = { ...prev, ...updated, details: details as typeof prev.details };
+      }
     });
   },
 });

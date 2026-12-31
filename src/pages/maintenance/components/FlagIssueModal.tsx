@@ -7,7 +7,7 @@ import { flagIssue } from '../../../store/maintenance/api';
 import { AppDispatch } from '../../../store/store';
 import { reassignTicket, uploadTicketFile } from '../../../store/tickets/api';
 import StaffAssigneeSelect, { SelectedStaff } from '../../tickets/components/StaffAssigneeSelect';
-import { ALL_LANES, PRIORITIES, inputCls, labelCls } from '../constants';
+import { ALL_LANES, PRIORITIES, categoryOf, inputCls, isLightCategory, labelCls } from '../constants';
 
 import type { TaskSchedule, TemplatePriority } from '../../../store/maintenance/types';
 
@@ -47,13 +47,15 @@ const LaneChip: React.FC<{ active: boolean; onClick: () => void; children: React
 
 const FlagIssueModal: React.FC<Props> = ({ schedule, facilityCode, onClose, onFlagged }) => {
   const dispatch = useDispatch<AppDispatch>();
-  const laneSuffix = schedule.laneNo ? ` — Lane ${schedule.laneNo}` : '';
+  // General / Memberships & Sales tasks have no lane or equipment — their issue is a plain "general" ticket.
+  const light = isLightCategory(categoryOf(schedule.template));
+  const laneSuffix = !light && schedule.laneNo ? ` — Lane ${schedule.laneNo}` : '';
   const [title, setTitle] = useState(`${schedule.template.title}${laneSuffix}`);
   const [notes, setNotes] = useState('');
   const [priority, setPriority] = useState<TemplatePriority>('medium');
   // Lane is OPTIONAL — a facility-wide/non-lane issue can be flagged with just a
   // description, no lane chosen. Prefilled from the schedule's own lane when it has one.
-  const [lanes, setLanes] = useState<number[]>(schedule.laneNo ? [schedule.laneNo] : []);
+  const [lanes, setLanes] = useState<number[]>(!light && schedule.laneNo ? [schedule.laneNo] : []);
   const [assignees, setAssignees] = useState<SelectedStaff[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
@@ -85,7 +87,7 @@ const FlagIssueModal: React.FC<Props> = ({ schedule, facilityCode, onClose, onFl
           title: title.trim(),
           notes: notes.trim(),
           priority,
-          laneNo: lanes.length ? lanes : null,
+          laneNo: !light && lanes.length ? lanes : null,
           attachments: attachments.length ? attachments : undefined,
         })
       ).unwrap();
@@ -165,27 +167,29 @@ const FlagIssueModal: React.FC<Props> = ({ schedule, facilityCode, onClose, onFl
               onChange={e => setNotes(e.target.value)}
             />
           </div>
-          <div>
-            <span className={labelCls}>
-              Lane{' '}
-              <span className="font-normal normal-case text-gray-400">
-                (optional — leave blank if not lane-specific)
+          {!light && (
+            <div>
+              <span className={labelCls}>
+                Lane{' '}
+                <span className="font-normal normal-case text-gray-400">
+                  (optional — leave blank if not lane-specific)
+                </span>
               </span>
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {ALL_LANES.map(n => (
-                <LaneChip key={n} active={lanes.includes(n)} onClick={() => toggleLane(n)}>
-                  {n}
+              <div className="flex flex-wrap gap-1.5">
+                {ALL_LANES.map(n => (
+                  <LaneChip key={n} active={lanes.includes(n)} onClick={() => toggleLane(n)}>
+                    {n}
+                  </LaneChip>
+                ))}
+                <LaneChip
+                  active={lanes.length === ALL_LANES.length}
+                  onClick={() => setLanes(lanes.length === ALL_LANES.length ? [] : [...ALL_LANES])}
+                >
+                  All
                 </LaneChip>
-              ))}
-              <LaneChip
-                active={lanes.length === ALL_LANES.length}
-                onClick={() => setLanes(lanes.length === ALL_LANES.length ? [] : [...ALL_LANES])}
-              >
-                All
-              </LaneChip>
+              </div>
             </div>
-          </div>
+          )}
           <div>
             <span className={labelCls}>Priority</span>
             <div className="grid grid-cols-3 gap-2">
