@@ -15,9 +15,9 @@ const SEGMENTS: {
   colour: string;
   status: string;
 }[] = [
-  { key: 'active', label: 'Active', colour: '#008482', status: 'active' },
-  { key: 'onHold', label: 'On Hold', colour: '#d97706', status: 'paused' },
-  { key: 'pending', label: 'Pending', colour: '#94a3b8', status: 'pendingactivation' },
+  { key: 'active', label: 'Active', colour: '#3b8f3e', status: 'active' },
+  { key: 'onHold', label: 'On Hold', colour: '#ea580c', status: 'paused' },
+  { key: 'pending', label: 'Pending', colour: '#d97706', status: 'pendingactivation' },
   { key: 'paymentFailed', label: 'Payment Failed', colour: '#d42b2b', status: 'past_due' },
 ];
 
@@ -47,6 +47,7 @@ export const MembersCard: React.FC<{ data: MembersSection; ctx: OverviewCtx }> =
               · <span className="font-semibold text-cmx-green">+{data.joined} joined</span>
               {' · '}
               <span className="font-semibold text-cmx-red">−{data.cancelled} cancelled</span>
+              {ctx.isRange && <span className="font-normal text-muted"> in this period</span>}
             </span>
           )}
         </div>
@@ -75,7 +76,7 @@ export const MembersCard: React.FC<{ data: MembersSection; ctx: OverviewCtx }> =
                 <Link className="flex items-center gap-1.5 text-sub hover:text-navy" to={toMembers(seg.status)}>
                   <span className="h-2 w-2 flex-shrink-0 rounded-full" style={{ backgroundColor: seg.colour }} />
                   <span className="truncate">{seg.label}</span>
-                  <span className="ml-auto font-semibold tabular-nums text-navy">{data[seg.key]}</span>
+                  <span className="font-semibold tabular-nums text-navy">{data[seg.key]}</span>
                 </Link>
               </li>
             ))}
@@ -101,7 +102,9 @@ export const MembersCard: React.FC<{ data: MembersSection; ctx: OverviewCtx }> =
         </div>
       )}
 
-      {!ctx.isToday && <p className="m-0 text-[11px] italic text-muted">Current status, not for the selected date</p>}
+      {(ctx.isRange || !ctx.isToday) && (
+        <p className="m-0 text-[11px] italic text-muted">Current status, not for the selected date</p>
+      )}
     </div>
   );
 };

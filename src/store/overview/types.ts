@@ -10,9 +10,9 @@ export type OverviewSectionName =
   | 'laneGrid'
   | 'alerts'
   | 'maintenance'
-  | 'rangeKpis'
   | 'bookingsTrend'
-  | 'laneUtilisation';
+  | 'laneUtilisation'
+  | 'rangeAlerts';
 
 export type SectionResult<T> =
   | { status: 'ok'; data: T }
@@ -61,11 +61,6 @@ export interface BookingsSection {
   gym: number;
   podcast: number;
   meeting: number;
-  lanes: number;
-  lanesWithBlocked: number;
-  noShow: number;
-  noShowPct: number | null;
-  utilisationPct: number | null;
 }
 
 export type BookingEventType =
@@ -101,11 +96,11 @@ export interface BookingListSection {
 export type LaneHealth = 'ok' | 'partial' | 'down';
 
 export type GridCell =
-  | { hour: number; state: 'none' }
-  | { hour: number; state: 'free' }
-  | { hour: number; state: 'blocked'; reason: string | null }
+  | { start: string; state: 'none' }
+  | { start: string; state: 'free' }
+  | { start: string; state: 'blocked'; reason: string | null }
   | {
-      hour: number;
+      start: string;
       state: 'booked';
       bookingId: string | null;
       userId: string | null;
@@ -124,10 +119,11 @@ export interface GridLane {
 
 export interface LaneGridSection {
   state: SlotDayState;
-  hours: number[];
+  /** One column per real slot, as HH:MM start times (slots are 45 min, so they don't line up with hours). */
+  slots: string[];
   lanes: GridLane[];
-  /** Current hour in the centre's zone — only on today. */
-  nowHour: number | null;
+  /** Start of the slot running now in the centre's zone — only on today. */
+  nowSlot: string | null;
 }
 
 export interface TicketAlert {
@@ -161,7 +157,8 @@ export interface AlertsSection {
 export type TaskCategoryKey = 'general' | 'membership_sales' | 'machines_lanes';
 
 export interface MaintenanceSection {
-  categories: { key: TaskCategoryKey; total: number; done: number }[];
+  /** total / done = tasks due in the view; overdue = older tasks still open (not part of total / done). */
+  categories: { key: TaskCategoryKey; total: number; done: number; overdue: number }[];
   overdueCount: number;
   overdue: {
     id: string;
@@ -173,6 +170,12 @@ export interface MaintenanceSection {
   }[];
   /** The day overdue is measured on (the chosen date, capped at today). */
   asOf: string;
+  /** Last day of the chosen range; null in the single-day view. */
+  rangeEnd?: string | null;
+  /** Range view only (needs ticket access): raised in the period / still open, and average hours to fix. */
+  ticketsRaised?: number;
+  ticketsOpen?: number;
+  avgFixHours?: number | null;
   /** null = the user cannot read tickets. */
   ticketCount: number | null;
   tickets:
@@ -185,25 +188,6 @@ export interface MaintenanceSection {
         laneNo: number | null;
       }[]
     | null;
-}
-
-/** One period's headline numbers (null = the user cannot read it, or nothing to measure). */
-export interface PeriodStats {
-  laneSlotsBooked: number | null;
-  utilisationPct: number | null;
-  noShowPct: number | null;
-  avgFixHours: number | null;
-  ticketsClosed: number | null;
-}
-
-export interface RangeKpisSection {
-  from: string;
-  to: string;
-  days: number;
-  previousFrom: string;
-  previousTo: string;
-  current: PeriodStats;
-  previous: PeriodStats;
 }
 
 export interface TrendDay {
@@ -225,12 +209,47 @@ export interface UtilisationCell {
   booked: number;
   bookable: number;
   pct: number | null;
+  /** Every slot of the lane was blocked that day. */
+  offline?: boolean;
 }
 
 export interface LaneUtilisationSection {
   days: string[];
   lanes: { laneNo: number; avgPct: number | null; cells: UtilisationCell[] }[];
   today: string;
+}
+
+export interface RangeAlertTile {
+  kind: 'ticket' | 'tailgate' | 'payments';
+  /** Raised in the period; null for payments (no payment history is kept — it is "failing right now"). */
+  raised: number | null;
+  open: number;
+  /** Tickets only: still open but raised before the period. */
+  olderOpen?: number;
+}
+
+export interface RangeAlertTicket {
+  id: string;
+  ticketNo?: string | null;
+  title: string;
+  priority: string | null;
+  status: string;
+  resolved: boolean;
+  laneNo: number | null;
+  overdue: boolean;
+  severity: 'high' | 'medium';
+  createdAt: string | null;
+  closedAt: string | null;
+}
+
+export interface RangeAlertsSection {
+  from: string;
+  to: string;
+  tiles: RangeAlertTile[];
+  items: RangeAlertTicket[];
+  /** Tickets raised in the period that are not in `items`. */
+  more: number;
+  unavailable: string[];
 }
 
 export interface OverviewSections {
@@ -242,9 +261,9 @@ export interface OverviewSections {
   laneGrid: SectionResult<LaneGridSection>;
   alerts: SectionResult<AlertsSection>;
   maintenance: SectionResult<MaintenanceSection>;
-  rangeKpis: SectionResult<RangeKpisSection>;
   bookingsTrend: SectionResult<BookingsTrendSection>;
   laneUtilisation: SectionResult<LaneUtilisationSection>;
+  rangeAlerts: SectionResult<RangeAlertsSection>;
 }
 
 export interface OverviewResponse {

@@ -5,13 +5,23 @@ import { Link } from 'react-router-dom';
 import { WORK_CATEGORIES } from '../../../maintenance/constants';
 import { plural } from '../utils';
 
+const formatHours = (h: number | null | undefined): string => {
+  if (h === null || h === undefined) return '—';
+  return h >= 48 ? `${Math.round(h / 24)}d` : `${h % 1 === 0 ? h : h.toFixed(1)}h`;
+};
+
 import type { MaintenanceSection } from '../../../../store/overview/types';
 import type { OverviewCtx } from '../types';
 
 export const MaintenanceCard: React.FC<{ data: MaintenanceSection; ctx: OverviewCtx }> = ({ data, ctx }) => {
-  const hasAttention = data.overdue.length > 0 || (data.tickets?.length ?? 0) > 0;
-  const moreOverdue = Math.max(data.overdueCount - data.overdue.length, 0);
-  const moreTickets = Math.max((data.ticketCount ?? 0) - (data.tickets?.length ?? 0), 0);
+  const isRange = Boolean(data.rangeEnd);
+  const dueWord = isRange ? 'in period' : ctx.isToday ? 'today' : 'that day';
+  // Range view: the Alerts card already lists the period's tickets, so keep this card short.
+  const overdue = isRange ? data.overdue.slice(0, 3) : data.overdue;
+  const tickets = isRange ? [] : data.tickets;
+  const hasAttention = overdue.length > 0 || (tickets?.length ?? 0) > 0;
+  const moreOverdue = Math.max(data.overdueCount - overdue.length, 0);
+  const moreTickets = isRange ? 0 : Math.max((data.ticketCount ?? 0) - (data.tickets?.length ?? 0), 0);
 
   return (
     <div className="flex flex-col gap-3">
@@ -28,14 +38,24 @@ export const MaintenanceCard: React.FC<{ data: MaintenanceSection; ctx: Overview
                 {c.total > 0 ? (
                   <span className="font-semibold tabular-nums text-navy">
                     {c.done} / {c.total}
+                    <span className="font-medium text-sub"> {dueWord} · </span>
+                    {width}%
                   </span>
                 ) : (
-                  <span className="text-muted">No tasks scheduled</span>
+                  <span className="text-muted">{c.overdue > 0 ? `Nothing due ${dueWord}` : 'No tasks scheduled'}</span>
                 )}
               </div>
               <div aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100">
                 <div className="h-full rounded-full" style={{ width: `${width}%`, backgroundColor: cfg.color }} />
               </div>
+              {c.overdue > 0 && (
+                <Link
+                  className="mt-1 block text-[11px] font-semibold text-cmx-red hover:underline"
+                  to={`${ctx.base}/maintenance`}
+                >
+                  + {c.overdue} overdue
+                </Link>
+              )}
             </li>
           );
         })}
@@ -47,7 +67,7 @@ export const MaintenanceCard: React.FC<{ data: MaintenanceSection; ctx: Overview
           <p className="m-0 text-[12.5px] font-medium text-cmx-green">Nothing overdue</p>
         ) : (
           <ul className="m-0 list-none space-y-1.5 p-0">
-            {data.overdue.map(t => (
+            {overdue.map(t => (
               <li key={t.id}>
                 <Link className="flex items-start gap-2 hover:bg-gray-50" to={`${ctx.base}/maintenance`}>
                   <span className="mt-1.5 h-2 w-2 flex-shrink-0 rounded-full bg-cmx-red" />
@@ -71,7 +91,7 @@ export const MaintenanceCard: React.FC<{ data: MaintenanceSection; ctx: Overview
                 </Link>
               </li>
             )}
-            {data.tickets?.map(t => (
+            {tickets?.map(t => (
               <li key={t.id}>
                 <Link className="flex items-start gap-2 hover:bg-gray-50" to={`${ctx.base}/tickets`}>
                   <span className="mt-1.5 h-2 w-2 flex-shrink-0 rounded-full bg-cmx-amber" />
@@ -96,6 +116,27 @@ export const MaintenanceCard: React.FC<{ data: MaintenanceSection; ctx: Overview
           </ul>
         )}
       </div>
+
+      {isRange && (
+        <p className="m-0 flex flex-wrap gap-x-3 gap-y-1 border-t border-cmx-border pt-2.5 text-[12px] text-sub">
+          <span>
+            Overdue now: <b className={data.overdueCount > 0 ? 'text-cmx-red' : 'text-navy'}>{data.overdueCount}</b>
+          </span>
+          {data.ticketsRaised !== undefined && (
+            <span>
+              Tickets raised:{' '}
+              <b className="text-navy">
+                {data.ticketsRaised} ({data.ticketsOpen ?? 0} open)
+              </b>
+            </span>
+          )}
+          {data.avgFixHours !== undefined && (
+            <span>
+              Avg fix time: <b className="text-navy">{formatHours(data.avgFixHours)}</b>
+            </span>
+          )}
+        </p>
+      )}
     </div>
   );
 };

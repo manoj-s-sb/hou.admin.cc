@@ -1,19 +1,19 @@
 import React from 'react';
 
-import { titleCase, formatHour } from '../utils';
+import { titleCase, formatSlotStart } from '../utils';
 
 import type { GridCell, GridLane, LaneGridSection } from '../../../../store/overview/types';
 import type { OverviewCtx } from '../types';
 
 const CELL_CLASS: Record<GridCell['state'], string> = {
   none: 'bg-transparent',
-  free: 'bg-emerald-100',
+  free: 'bg-gray-100',
   booked: 'bg-cmx-blue',
-  blocked: 'bg-amber-300',
+  blocked: 'bg-cmx-red',
 };
 
 const cellTitle = (lane: GridLane, cell: GridCell): string => {
-  const at = `Lane ${lane.laneNo} · ${formatHour(cell.hour)}`;
+  const at = `Lane ${lane.laneNo} · ${formatSlotStart(cell.start)}`;
   if (cell.state === 'booked') {
     const who = cell.member ? `${cell.member}${cell.plan ? ` (${titleCase(cell.plan)})` : ''}` : 'Booked';
     return `${at} — ${who}`;
@@ -27,9 +27,9 @@ const Legend: React.FC = () => (
   <div className="flex items-center gap-3 text-[11px] text-sub">
     {(
       [
-        ['Free', 'bg-emerald-100'],
+        ['Free', 'bg-gray-100'],
         ['Booked', 'bg-cmx-blue'],
-        ['Blocked', 'bg-amber-300'],
+        ['Blocked', 'bg-cmx-red'],
       ] as const
     ).map(([label, cls]) => (
       <span key={label} className="inline-flex items-center gap-1">
@@ -55,7 +55,7 @@ export const LaneGridCard: React.FC<{ data: LaneGridSection; ctx: OverviewCtx }>
       </p>
     );
   }
-  const narrow = data.hours.length > 14;
+  const narrow = data.slots.length > 14;
   return (
     <div className="flex flex-col gap-2">
       <Legend />
@@ -64,14 +64,16 @@ export const LaneGridCard: React.FC<{ data: LaneGridSection; ctx: OverviewCtx }>
           <thead>
             <tr>
               <th className="sticky left-0 z-10 bg-white pr-2 text-[10.5px] font-medium uppercase text-sub">Lane</th>
-              {data.hours.map(h => (
+              {data.slots.map((k, i) => (
                 <th
-                  key={h}
-                  className={`px-0.5 text-center text-[10px] font-medium text-sub ${narrow ? 'min-w-[26px]' : 'min-w-[44px]'} ${
-                    data.nowHour === h ? 'text-cmx-blue' : ''
+                  key={k}
+                  className={`px-0.5 text-center text-[9.5px] font-medium text-sub ${narrow ? 'min-w-[28px]' : 'min-w-[48px]'} ${
+                    data.nowSlot === k ? 'text-cmx-blue' : ''
                   }`}
+                  title={formatSlotStart(k)}
                 >
-                  {narrow ? h : formatHour(h)}
+                  {/* Crowded header: label every 2nd slot; the tooltip gives the exact start of each. */}
+                  {narrow ? (i % 2 === 0 ? k : null) : formatSlotStart(k)}
                 </th>
               ))}
               <th
@@ -90,14 +92,13 @@ export const LaneGridCard: React.FC<{ data: LaneGridSection; ctx: OverviewCtx }>
                   <HealthNote lane={lane} />
                 </th>
                 {lane.cells.map(cell => {
-                  const faded = data.nowHour !== null && cell.hour < data.nowHour;
-                  const isNow = data.nowHour === cell.hour;
+                  const isNow = data.nowSlot === cell.start;
                   const canOpen = cell.state === 'booked' && Boolean(cell.userId);
                   return (
-                    <td key={cell.hour} className={`px-0.5 ${isNow ? 'border-l-2 border-cmx-blue' : ''}`}>
+                    <td key={cell.start} className={`px-0.5 ${isNow ? 'border-l-2 border-cmx-blue' : ''}`}>
                       <div
                         aria-label={cellTitle(lane, cell)}
-                        className={`h-6 rounded-sm ${CELL_CLASS[cell.state]} ${faded ? 'opacity-50' : ''} ${
+                        className={`h-6 rounded-sm ${CELL_CLASS[cell.state]} ${
                           canOpen ? 'cursor-pointer hover:ring-2 hover:ring-cmx-green' : ''
                         }`}
                         role={canOpen ? 'button' : undefined}

@@ -33,10 +33,15 @@ export const LaneSlotsLeftCard: React.FC<{ data: LaneSlotsSection; ctx: Overview
       <div aria-hidden="true" className="h-2 w-full overflow-hidden rounded-full bg-gray-100">
         <div className="h-full rounded-full bg-cmx-green" style={{ width: `${100 - bookedPct}%` }} />
       </div>
-      <p className="m-0 text-[12px] text-sub">
-        {ctx.isPast ? 'unused' : 'free to book'} across {plural(data.lanes, 'lane')}
-        {data.blocked > 0 && <span className="text-cmx-amber"> · {data.blocked} blocked</span>}
-      </p>
+      <div className="flex flex-col gap-0.5">
+        <p className="m-0 text-[12px] text-sub">
+          {ctx.isPast ? 'slots unused' : 'slots free to book'}
+          {ctx.isRange ? ' in this period' : ctx.isToday ? ' today' : ''} · {plural(data.lanes, 'lane')}
+        </p>
+        {data.blocked > 0 && (
+          <p className="m-0 text-[12px] font-medium text-cmx-amber">{plural(data.blocked, 'slot')} blocked</p>
+        )}
+      </div>
     </div>
   );
 };

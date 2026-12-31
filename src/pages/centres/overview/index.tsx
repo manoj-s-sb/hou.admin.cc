@@ -14,7 +14,7 @@ import { AppDispatch, RootState } from '../../../store/store';
 import { OVERVIEW_CARDS } from './cardRegistry';
 import { CardShell, SectionBody } from './CardShell';
 import { OverviewCtx, ViewMode } from './types';
-import { addDays, formatCentreNow, formatUpdated, todayIn } from './utils';
+import { addDays, formatCentreNow, formatDay, formatUpdated, todayIn } from './utils';
 
 import type { OverviewSectionName, SectionResult } from '../../../store/overview/types';
 
@@ -36,6 +36,11 @@ const SIZE_CLASS = {
   stat: 'xl:col-span-3',
   wide: 'md:col-span-2 xl:col-span-8',
   side: 'xl:col-span-4',
+  // Two equal halves (Bookings + Alerts).
+  half: 'xl:col-span-6',
+  // Lane availability (7) + Maintenance (5) — about 58 / 42; a 12-column grid cannot do exactly 60 / 40.
+  major: 'md:col-span-2 xl:col-span-7',
+  minor: 'xl:col-span-5',
   full: 'md:col-span-2 xl:col-span-12',
 } as const;
 
@@ -133,6 +138,7 @@ const Overview: React.FC = () => {
       date,
       isToday: date === today,
       isPast: date < today,
+      isRange: view !== 'day',
       rangeFrom: view === 'day' ? date : rangeFrom,
       rangeTo: view === 'day' ? date : rangeTo,
       base: `/centres/${facilityCode}`,
@@ -184,6 +190,11 @@ const Overview: React.FC = () => {
             Overview
           </h1>
           {centreNow && <p className="m-0 mt-0.5 text-[12px] text-sub">{centreNow}</p>}
+          {view !== 'day' && !customError && rangeFrom && rangeTo && (
+            <p className="m-0 mt-0.5 text-[12px] font-semibold text-navy">
+              Showing {formatDay(rangeFrom)} – {formatDay(rangeTo)} · {daysBetween(rangeFrom, rangeTo)} days
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

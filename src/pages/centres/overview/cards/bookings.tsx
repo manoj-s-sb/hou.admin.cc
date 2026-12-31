@@ -9,13 +9,6 @@ import { SlotDayNote } from './laneSlots';
 import type { BookingsSection, LaneSlotsSection } from '../../../../store/overview/types';
 import type { OverviewCtx } from '../types';
 
-const Metric: React.FC<{ label: string; value: string; hint?: string }> = ({ label, value, hint }) => (
-  <div className="flex flex-col gap-0.5" title={hint}>
-    <span className={`text-base font-bold tabular-nums ${value === '—' ? 'text-muted' : 'text-navy'}`}>{value}</span>
-    <span className="text-[10.5px] font-medium uppercase tracking-[0.03em] text-sub">{label}</span>
-  </div>
-);
-
 interface Props {
   data: BookingsSection;
   /** Lane-slot day state — decides whether the empty message reads "closed" or "no slots". */
@@ -33,53 +26,36 @@ export const LaneSlotsBookedCard: React.FC<Props> = ({ data, dayState, ctx }) =>
   if (data.podcast) extras.push(`${data.podcast} podcast`);
   if (data.meeting) extras.push(`${data.meeting} meeting`);
 
+  const empty = data.laneSlotsBooked === 0 && dayState && dayState !== 'ok';
+
   return (
     <div className="flex flex-col gap-2.5">
       <div>
         <Link
-          className="text-[28px] font-extrabold tabular-nums leading-none text-navy hover:underline"
+          className="inline-flex items-baseline gap-1.5 hover:underline"
+          title="Booked lane slots (a 2-hour booking counts as 2)"
           to={`${ctx.base}/slot-bookings`}
         >
-          {data.laneSlotsBooked.toLocaleString()}
+          <span className="text-[28px] font-extrabold tabular-nums leading-none text-navy">
+            {data.laneSlotsBooked.toLocaleString()}
+          </span>
+          <span className="text-[13px] font-semibold text-sub">
+            lane {data.laneSlotsBooked === 1 ? 'slot' : 'slots'}
+          </span>
         </Link>
-        <div className="mt-1 text-[12px] text-sub">
-          booked
-          {data.guests > 0 && <span> · {plural(data.guests, 'guest')}</span>}
-        </div>
+        {data.guests > 0 && <div className="mt-1 text-[12px] text-sub">{plural(data.guests, 'guest')} included</div>}
       </div>
 
-      {(others.length > 0 || extras.length > 0) && (
-        <div className="space-y-0.5 text-[12px] text-sub">
-          {others.length > 0 && <div>+ {others.join(' · ')}</div>}
-          {extras.length > 0 && <div>+ {extras.join(' / ')}</div>}
-        </div>
-      )}
-
-      {data.laneSlotsBooked === 0 && dayState && dayState !== 'ok' ? (
+      {empty ? (
         <SlotDayNote state={dayState} />
       ) : (
-        data.lanes > 0 && (
-          <p className="m-0 text-[12px] text-sub">
-            Across {plural(data.lanes, 'lane')}
-            {data.lanesWithBlocked > 0 && (
-              <span className="text-cmx-amber"> ({data.lanesWithBlocked} with blocked slots)</span>
-            )}
-          </p>
+        (others.length > 0 || extras.length > 0) && (
+          <div className="space-y-0.5 text-[12px] text-sub">
+            {others.length > 0 && <div>+ {others.join(' · ')}</div>}
+            {extras.length > 0 && <div>+ {extras.join(' / ')}</div>}
+          </div>
         )
       )}
-
-      <div className="mt-auto grid grid-cols-2 gap-3 border-t border-cmx-border pt-2.5">
-        <Metric
-          hint="Booked lane slots against the lane-hours this centre is open"
-          label="Utilisation"
-          value={data.utilisationPct === null ? '—' : `${data.utilisationPct}%`}
-        />
-        <Metric
-          hint="Lane bookings marked no-show ÷ lane bookings that day"
-          label="No-show rate"
-          value={data.noShowPct === null ? '—' : `${data.noShowPct}%`}
-        />
-      </div>
     </div>
   );
 };

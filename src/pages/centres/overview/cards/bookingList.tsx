@@ -42,7 +42,7 @@ export const BookingListCard: React.FC<{ data: BookingListSection; ctx: Overview
       <input
         aria-label="Search bookings by member or lane"
         className="cmx-field w-full"
-        placeholder={`Search ${data.total} bookings by member or lane`}
+        placeholder="Search by member or lane"
         type="search"
         value={query}
         onChange={e => setQuery(e.target.value)}

@@ -58,6 +58,13 @@ export const formatUpdated = (isoInstant: string, timeZone: string): string => {
 };
 
 /** 0-23 -> "9 AM", "12 PM", "12 AM". */
+/** 24h HH:MM as stored -> 10:30 AM. */
+export const formatSlotStart = (hhmm: string): string => {
+  const [h, m] = hhmm.split(':').map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return hhmm;
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+};
+
 export const formatHour = (hour: number): string => {
   const h12 = hour % 12 === 0 ? 12 : hour % 12;
   return `${h12} ${hour < 12 ? 'AM' : 'PM'}`;

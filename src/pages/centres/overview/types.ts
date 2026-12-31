@@ -12,6 +12,8 @@ export interface OverviewCtx {
   date: string;
   isToday: boolean;
   isPast: boolean;
+  /** Week / 30 days / Custom: the headline cards count the whole period. */
+  isRange: boolean;
   /** Range view: first / last day shown (equal to `date` in the one-day view). */
   rangeFrom: string;
   rangeTo: string;
@@ -21,7 +23,7 @@ export interface OverviewCtx {
   openMember: (userId: string) => void;
 }
 
-export type CardSize = 'stat' | 'wide' | 'side' | 'full';
+export type CardSize = 'stat' | 'wide' | 'side' | 'half' | 'major' | 'minor' | 'full';
 
 /** Which page view a card belongs to: one chosen day, or a Week / 30 days / Custom range. */
 export type ViewMode = 'day' | 'range';

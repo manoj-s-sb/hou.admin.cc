@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { LoaderSpinner } from '../../../components/Loader';
 import endpoints from '../../../constants/endpoints';
@@ -20,11 +20,23 @@ const BLOCK_REASONS = [
 // A booking can only be cancelled up until this many minutes before its session starts.
 const CANCEL_CUTOFF_MINUTES = 6;
 
+/** "1995-03-25" -> "25 Mar 1995" (date only, no time-zone shifting). */
+const formatDob = (iso: string): string => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+};
+
 export interface BookForSomeonePayload {
   firstName: string;
   lastName: string;
   email: string;
-  dateOfBirth: string;
+  /** Omitted for an existing member — the backend uses their own profile. */
+  dateOfBirth?: string;
   notes: string;
 }
 
@@ -113,6 +125,14 @@ const SlotDetailsModal = ({
   // Live "is this email already a member?" check as the admin types it in —
   // purely informational (never blocks submission either way).
   const [memberCheck, setMemberCheck] = useState<'idle' | 'checking' | 'yes' | 'no'>('idle');
+  // The existing member this email belongs to (this centre only) — their name fills the form and the
+  // fields lock; the date of birth stays on the server ("On file") and is never sent to the browser.
+  const [matchedMember, setMatchedMember] = useState<{ plan: string; userId: string } | null>(null);
+  // Their date of birth (YYYY-MM-DD) read from the profile for display only; null = not available (shows "On file").
+  const [matchedDob, setMatchedDob] = useState<string | null>(null);
+  // Mirrors matchedMember for the email effect, which must not re-run when the match changes.
+  const matchedRef = useRef(false);
+  const emailInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -129,12 +149,25 @@ const SlotDetailsModal = ({
       setBookDob('');
       setBookNotes('');
       setMemberCheck('idle');
+      setMatchedMember(null);
+      setMatchedDob(null);
+      matchedRef.current = false;
     }
   }, [isOpen]);
 
   useEffect(() => {
     const email = bookEmail.trim();
+    // A different email: drop what the previous member filled in, so nobody is booked under another's name.
+    const releaseMatch = () => {
+      if (!matchedRef.current) return;
+      matchedRef.current = false;
+      setMatchedMember(null);
+      setMatchedDob(null);
+      setBookFirstName('');
+      setBookLastName('');
+    };
     if (!isValidEmail(email)) {
+      releaseMatch();
       setMemberCheck('idle');
       return;
     }
@@ -145,12 +178,36 @@ const SlotDetailsModal = ({
         .post(endpoints.members.list, { skip: 0, limit: 5, search: email })
         .then(res => {
           if (cancelled) return;
-          const members: { email?: string }[] = res.data?.data?.members || [];
-          const isMember = members.some(m => (m.email || '').toLowerCase() === email.toLowerCase());
-          setMemberCheck(isMember ? 'yes' : 'no');
+          // The members list is scoped to this centre, so a match here means "member of this centre".
+          const members: {
+            email?: string;
+            userId?: string;
+            firstName?: string;
+            lastName?: string;
+            subscriptionCode?: string;
+            subscription?: { subscriptionCode?: string };
+          }[] = res.data?.data?.members || [];
+          const found = members.find(m => (m.email || '').toLowerCase() === email.toLowerCase());
+          if (found) {
+            setBookFirstName(found.firstName || '');
+            setBookLastName(found.lastName || '');
+            setBookDob('');
+            matchedRef.current = true;
+            setMatchedMember({
+              plan: found.subscriptionCode || found.subscription?.subscriptionCode || '',
+              userId: found.userId || '',
+            });
+            setMemberCheck('yes');
+          } else {
+            releaseMatch();
+            setMemberCheck('no');
+          }
         })
         .catch(() => {
-          if (!cancelled) setMemberCheck('idle');
+          if (!cancelled) {
+            releaseMatch();
+            setMemberCheck('idle');
+          }
         });
     }, 400);
     return () => {
@@ -159,7 +216,10 @@ const SlotDetailsModal = ({
     };
   }, [bookEmail]);
 
-  const canSubmitBooking = bookFirstName.trim().length > 0 && isValidEmail(bookEmail) && !!bookDob;
+  // An existing member's date of birth is already on file; a new person needs one typed in.
+  const emailReady = isValidEmail(bookEmail.trim());
+  const canSubmitBooking =
+    bookFirstName.trim().length > 0 && isValidEmail(bookEmail) && (matchedMember !== null || !!bookDob);
 
   const handleSubmitBooking = () => {
     if (!canSubmitBooking) return;
@@ -167,7 +227,7 @@ const SlotDetailsModal = ({
       firstName: bookFirstName.trim(),
       lastName: bookLastName.trim(),
       email: bookEmail.trim(),
-      dateOfBirth: bookDob,
+      dateOfBirth: matchedMember ? undefined : bookDob,
       notes: bookNotes.trim(),
     });
   };
@@ -180,6 +240,31 @@ const SlotDetailsModal = ({
   const isAdminBooking = !!slot?.booking?.bookedByName;
   const primaryGuest = isAdminBooking ? slot?.booking?.guests?.[0] : undefined;
   const additionalGuests = isAdminBooking ? (slot?.booking?.guests ?? []).slice(1) : [];
+
+  // Show the matched member's date of birth (read-only — it is never sent back: their profile is used).
+  // Start typing in the right place: the email is what identifies the person.
+  useEffect(() => {
+    if (isOpen && availableAction === 'book') emailInputRef.current?.focus();
+  }, [isOpen, availableAction]);
+
+  const matchedUserId = matchedMember?.userId;
+  useEffect(() => {
+    setMatchedDob(null);
+    if (!matchedUserId) return undefined;
+    let cancelled = false;
+    api
+      .post(endpoints.members.membersDetails, { userId: matchedUserId })
+      .then(res => {
+        const raw: string | undefined = res.data?.data?.userProfile?.dateOfBirth;
+        if (!cancelled) setMatchedDob(raw && /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : null);
+      })
+      .catch(() => {
+        if (!cancelled) setMatchedDob(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [matchedUserId]);
 
   // The slots list doesn't carry the member's plan — fetch it separately via
   // the same member-details lookup the Members page uses, keyed off the
@@ -572,6 +657,51 @@ const SlotDetailsModal = ({
             <div className="mb-5">
               <h3 className="mb-3 text-[15px] font-semibold text-[#21295A]">Book for Someone</h3>
               <div className="space-y-3">
+                <div>
+                  <label
+                    className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-gray-500"
+                    htmlFor="book-email"
+                  >
+                    Email <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    ref={emailInputRef}
+                    className="w-full rounded-xl border border-[#B3DADA] bg-white px-4 py-3 text-[14px] text-[#21295A] outline-none transition-all focus:border-[#21295A] focus:ring-2 focus:ring-[#21295A]/10"
+                    id="book-email"
+                    placeholder="Enter the email first"
+                    type="email"
+                    value={bookEmail}
+                    onChange={e => setBookEmail(e.target.value)}
+                  />
+                  {memberCheck === 'idle' && (
+                    <p className="mt-1 text-[12px] text-gray-400">
+                      An existing member&apos;s details fill in automatically.
+                    </p>
+                  )}
+                  {memberCheck === 'checking' && <p className="mt-1 text-[12px] text-gray-400">Checking…</p>}
+                  {memberCheck === 'yes' && (
+                    <p className="mt-1 text-[12px] font-medium text-emerald-600">
+                      Existing Member: Yes
+                      {matchedMember?.plan
+                        ? ` · ${matchedMember.plan.charAt(0).toUpperCase()}${matchedMember.plan.slice(1)}`
+                        : ''}
+                      <span className="font-normal text-gray-500"> — details are taken from their profile.</span>{' '}
+                      <button
+                        className="font-semibold text-[#21295A] underline"
+                        type="button"
+                        onClick={() => setBookEmail('')}
+                      >
+                        Not this person?
+                      </button>
+                    </p>
+                  )}
+                  {memberCheck === 'no' && (
+                    <p className="mt-1 text-[12px] font-medium text-gray-500">
+                      Existing Member: No
+                      <span className="font-normal"> — a new account will be created from the details below.</span>
+                    </p>
+                  )}
+                </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label
@@ -581,7 +711,8 @@ const SlotDetailsModal = ({
                       First Name <span className="text-red-500">*</span>
                     </label>
                     <input
-                      className="w-full rounded-xl border border-[#B3DADA] bg-white px-4 py-3 text-[14px] text-[#21295A] outline-none transition-all focus:border-[#21295A] focus:ring-2 focus:ring-[#21295A]/10"
+                      className="w-full rounded-xl border border-[#B3DADA] bg-white px-4 py-3 text-[14px] text-[#21295A] outline-none transition-all focus:border-[#21295A] focus:ring-2 focus:ring-[#21295A]/10 disabled:bg-gray-50 disabled:text-gray-500"
+                      disabled={matchedMember !== null || !emailReady}
                       id="book-first-name"
                       type="text"
                       value={bookFirstName}
@@ -596,7 +727,8 @@ const SlotDetailsModal = ({
                       Last Name
                     </label>
                     <input
-                      className="w-full rounded-xl border border-[#B3DADA] bg-white px-4 py-3 text-[14px] text-[#21295A] outline-none transition-all focus:border-[#21295A] focus:ring-2 focus:ring-[#21295A]/10"
+                      className="w-full rounded-xl border border-[#B3DADA] bg-white px-4 py-3 text-[14px] text-[#21295A] outline-none transition-all focus:border-[#21295A] focus:ring-2 focus:ring-[#21295A]/10 disabled:bg-gray-50 disabled:text-gray-500"
+                      disabled={matchedMember !== null || !emailReady}
                       id="book-last-name"
                       type="text"
                       value={bookLastName}
@@ -607,40 +739,28 @@ const SlotDetailsModal = ({
                 <div>
                   <label
                     className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-gray-500"
-                    htmlFor="book-email"
-                  >
-                    Email <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    className="w-full rounded-xl border border-[#B3DADA] bg-white px-4 py-3 text-[14px] text-[#21295A] outline-none transition-all focus:border-[#21295A] focus:ring-2 focus:ring-[#21295A]/10"
-                    id="book-email"
-                    type="email"
-                    value={bookEmail}
-                    onChange={e => setBookEmail(e.target.value)}
-                  />
-                  {memberCheck === 'checking' && <p className="mt-1 text-[12px] text-gray-400">Checking…</p>}
-                  {memberCheck === 'yes' && (
-                    <p className="mt-1 text-[12px] font-medium text-emerald-600">Existing Member: Yes</p>
-                  )}
-                  {memberCheck === 'no' && (
-                    <p className="mt-1 text-[12px] font-medium text-gray-500">Existing Member: No</p>
-                  )}
-                </div>
-                <div>
-                  <label
-                    className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-gray-500"
                     htmlFor="book-dob"
                   >
-                    Date of Birth <span className="text-red-500">*</span>
+                    Date of Birth {matchedMember === null && <span className="text-red-500">*</span>}
                   </label>
-                  <input
-                    className="w-full rounded-xl border border-[#B3DADA] bg-white px-4 py-3 text-[14px] text-[#21295A] outline-none transition-all focus:border-[#21295A] focus:ring-2 focus:ring-[#21295A]/10"
-                    id="book-dob"
-                    max={new Date().toISOString().slice(0, 10)}
-                    type="date"
-                    value={bookDob}
-                    onChange={e => setBookDob(e.target.value)}
-                  />
+                  {matchedMember ? (
+                    <div
+                      className="w-full rounded-xl border border-[#B3DADA] bg-gray-50 px-4 py-3 text-[14px] text-gray-500"
+                      id="book-dob"
+                    >
+                      {matchedDob ? formatDob(matchedDob) : 'On file'}
+                    </div>
+                  ) : (
+                    <input
+                      className="w-full rounded-xl border border-[#B3DADA] bg-white px-4 py-3 text-[14px] text-[#21295A] outline-none transition-all focus:border-[#21295A] focus:ring-2 focus:ring-[#21295A]/10 disabled:bg-gray-50 disabled:text-gray-400"
+                      disabled={!emailReady}
+                      id="book-dob"
+                      max={new Date().toISOString().slice(0, 10)}
+                      type="date"
+                      value={bookDob}
+                      onChange={e => setBookDob(e.target.value)}
+                    />
+                  )}
                 </div>
                 <div>
                   <label

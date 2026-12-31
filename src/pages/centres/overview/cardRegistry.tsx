@@ -10,7 +10,7 @@ import { LaneSlotsLeftCard } from './cards/laneSlots';
 import { MaintenanceCard } from './cards/maintenance';
 import { MembersCard } from './cards/members';
 import { PaymentsCard } from './cards/payments';
-import { KpiCard } from './cards/range';
+import { RangeAlertsCard } from './cards/rangeAlerts';
 import { BookingsTrendCard } from './cards/trend';
 import { LaneUtilisationCard } from './cards/utilisation';
 import { defineCard, RegisteredCard } from './types';
@@ -33,7 +33,7 @@ export const OVERVIEW_CARDS: RegisteredCard[] = [
     title: () => 'Active members',
     section: 'members',
     size: 'stat',
-    modes: ['day'],
+    modes: ['day', 'range'],
     scope: ACCESS_SCOPES.members,
     skeletonLines: 4,
     render: (data, ctx) => <MembersCard ctx={ctx} data={data} />,
@@ -43,16 +43,16 @@ export const OVERVIEW_CARDS: RegisteredCard[] = [
     title: ctx => (ctx.isPast ? 'Lane slots unused' : 'Lane slots left'),
     section: 'laneSlots',
     size: 'stat',
-    modes: ['day'],
+    modes: ['day', 'range'],
     scope: ACCESS_SCOPES.slots,
     render: (data, ctx) => <LaneSlotsLeftCard ctx={ctx} data={data} />,
   }),
   defineCard({
     key: 'laneSlotsBooked',
-    title: () => 'Lane slots booked',
+    title: () => 'Bookings',
     section: 'bookings',
     size: 'stat',
-    modes: ['day'],
+    modes: ['day', 'range'],
     scope: ACCESS_SCOPES.slots,
     skeletonLines: 4,
     render: (data, ctx, sections) => {
@@ -64,10 +64,13 @@ export const OVERVIEW_CARDS: RegisteredCard[] = [
   }),
   defineCard({
     key: 'payments',
-    title: () => 'Payments & holds',
+    title: ctx =>
+      ctx.isRange
+        ? `Renewals · ${formatDay(ctx.rangeFrom)} – ${formatDay(ctx.rangeTo)}`
+        : `Renewals · ${formatDay(ctx.date)}`,
     section: 'payments',
     size: 'stat',
-    modes: ['day'],
+    modes: ['day', 'range'],
     scope: ACCESS_SCOPES.members,
     render: (data, ctx) => <PaymentsCard ctx={ctx} data={data} />,
   }),
@@ -75,7 +78,7 @@ export const OVERVIEW_CARDS: RegisteredCard[] = [
     key: 'bookingList',
     title: ctx => `Bookings · ${formatDay(ctx.date)}`,
     section: 'bookingList',
-    size: 'wide',
+    size: 'half',
     modes: ['day'],
     scope: ACCESS_SCOPES.slots,
     // The Calendar cannot take a date from a link, so this opens it on today.
@@ -87,7 +90,7 @@ export const OVERVIEW_CARDS: RegisteredCard[] = [
     key: 'alerts',
     title: () => 'Alerts',
     section: 'alerts',
-    size: 'side',
+    size: 'half',
     modes: ['day'],
     // Alerts draw on tickets, tailgate, members and maintenance — shown to anyone who can read any of them.
     scope: ACCESS_SCOPES.overview,
@@ -103,7 +106,7 @@ export const OVERVIEW_CARDS: RegisteredCard[] = [
     key: 'laneGrid',
     title: ctx => `Lane availability · ${formatDay(ctx.date)}`,
     section: 'laneGrid',
-    size: 'wide',
+    size: 'major',
     modes: ['day'],
     scope: ACCESS_SCOPES.slots,
     skeletonLines: 5,
@@ -113,7 +116,7 @@ export const OVERVIEW_CARDS: RegisteredCard[] = [
     key: 'maintenance',
     title: () => 'Maintenance / Tasks',
     section: 'maintenance',
-    size: 'side',
+    size: 'minor',
     modes: ['day'],
     scope: ACCESS_SCOPES.maintenance,
     link: ctx => ({ label: 'Open board →', to: `${ctx.base}/maintenance` }),
@@ -121,43 +124,6 @@ export const OVERVIEW_CARDS: RegisteredCard[] = [
     render: (data, ctx) => <MaintenanceCard ctx={ctx} data={data} />,
   }),
   // ── Range view (Week / 30 days / Custom) ──
-  defineCard({
-    key: 'rangeBooked',
-    title: () => 'Lane slots booked',
-    section: 'rangeKpis',
-    size: 'stat',
-    modes: ['range'],
-    scope: ACCESS_SCOPES.slots,
-    render: data => <KpiCard data={data} metric="laneSlotsBooked" />,
-  }),
-  defineCard({
-    key: 'rangeUtilisation',
-    title: () => 'Utilisation',
-    section: 'rangeKpis',
-    size: 'stat',
-    modes: ['range'],
-    scope: ACCESS_SCOPES.slots,
-    render: data => <KpiCard data={data} metric="utilisationPct" />,
-  }),
-  defineCard({
-    key: 'rangeNoShow',
-    title: () => 'No-show rate',
-    section: 'rangeKpis',
-    size: 'stat',
-    modes: ['range'],
-    scope: ACCESS_SCOPES.slots,
-    render: data => <KpiCard data={data} metric="noShowPct" />,
-  }),
-  defineCard({
-    key: 'rangeFixTime',
-    title: () => 'Avg fix time',
-    section: 'rangeKpis',
-    size: 'stat',
-    modes: ['range'],
-    // Ticket fix time: anyone who can read tickets (centre Tickets is governed by Maintenance).
-    scope: [...ACCESS_SCOPES.tickets, ...ACCESS_SCOPES.maintenance],
-    render: data => <KpiCard data={data} metric="avgFixHours" />,
-  }),
   defineCard({
     key: 'bookingsTrend',
     title: ctx => `Bookings · ${formatDay(ctx.rangeFrom)} – ${formatDay(ctx.rangeTo)}`,
@@ -170,28 +136,35 @@ export const OVERVIEW_CARDS: RegisteredCard[] = [
   }),
   defineCard({
     key: 'rangeAlerts',
-    title: () => 'Alerts',
-    section: 'alerts',
+    title: () => 'Alerts · Centre health',
+    section: 'rangeAlerts',
     size: 'side',
     modes: ['range'],
-    // Alerts draw on tickets, tailgate, members and maintenance — shown to anyone who can read any of them.
+    // Tiles draw on tickets, tailgate and members — shown to anyone who can read any of them.
     scope: ACCESS_SCOPES.overview,
     link: ctx => ({ label: 'Open Tickets →', to: `${ctx.base}/tickets` }),
-    badge: data =>
-      data.total > 0 ? (
-        <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10.5px] font-bold text-cmx-red">{data.total}</span>
-      ) : null,
     skeletonLines: 5,
-    render: (data, ctx) => <AlertsCard ctx={ctx} data={data} />,
+    render: (data, ctx) => <RangeAlertsCard ctx={ctx} data={data} />,
   }),
   defineCard({
     key: 'laneUtilisation',
     title: ctx => `Lane utilisation · ${formatDay(ctx.rangeFrom)} – ${formatDay(ctx.rangeTo)}`,
     section: 'laneUtilisation',
-    size: 'full',
+    size: 'major',
     modes: ['range'],
     scope: ACCESS_SCOPES.slots,
     skeletonLines: 5,
     render: data => <LaneUtilisationCard data={data} />,
+  }),
+  defineCard({
+    key: 'rangeMaintenance',
+    title: ctx => `Maintenance / Tasks · ${formatDay(ctx.rangeFrom)} – ${formatDay(ctx.rangeTo)}`,
+    section: 'maintenance',
+    size: 'minor',
+    modes: ['range'],
+    scope: ACCESS_SCOPES.maintenance,
+    link: ctx => ({ label: 'Open board →', to: `${ctx.base}/maintenance` }),
+    skeletonLines: 5,
+    render: (data, ctx) => <MaintenanceCard ctx={ctx} data={data} />,
   }),
 ];
